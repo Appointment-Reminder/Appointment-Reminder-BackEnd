@@ -11,21 +11,39 @@ class _Read(BaseModel):
 class HeadlineRead(_Read):
     total_income: float
     deposit_income: float
-    balance_income: float
+    shooting_income: float
+    addons_income: float
     booked_revenue: float
     appointments_made: int
-    commission_payable: float
-    owner_take: Optional[float]
+    appointments_booked: int
+    average_appointment_value: float
+    photographer_share_total: float
+    photographer_share_deposit: float
+    photographer_share_shooting: float
+    photographer_share_addons: float
+    owner_share_total: Optional[float]
+    owner_share_deposit: Optional[float]
+    owner_share_shooting: Optional[float]
+    owner_share_addons: Optional[float]
 
 
 class HeadlineChangeRead(_Read):
     total_income: Optional[float]
     deposit_income: Optional[float]
-    balance_income: Optional[float]
+    shooting_income: Optional[float]
+    addons_income: Optional[float]
     booked_revenue: Optional[float]
     appointments_made: Optional[float]
-    commission_payable: Optional[float]
-    owner_take: Optional[float]
+    appointments_booked: Optional[float]
+    average_appointment_value: Optional[float]
+    photographer_share_total: Optional[float]
+    photographer_share_deposit: Optional[float]
+    photographer_share_shooting: Optional[float]
+    photographer_share_addons: Optional[float]
+    owner_share_total: Optional[float]
+    owner_share_deposit: Optional[float]
+    owner_share_shooting: Optional[float]
+    owner_share_addons: Optional[float]
 
 
 class ComparisonRead(_Read):
@@ -50,15 +68,23 @@ class ReferralSourceRead(_Read):
 class BusinessFiguresRead(_Read):
     total_income: float
     deposit_income: float
-    balance_income: float
-    package_balance: float
-    addon_income: float
+    shooting_income: float
+    addons_income: float
     outstanding_balance: float
     booked_revenue: float
+    shot_revenue: float
     appointments_made: int
-    commission_payable: float
-    owner_take: Optional[float]
+    appointments_booked: int
     average_appointment_value: float
+    photographer_share_total: float
+    photographer_share_deposit: float
+    photographer_share_shooting: float
+    photographer_share_addons: float
+    photographer_share_rate: Optional[float]
+    owner_share_total: Optional[float]
+    owner_share_deposit: Optional[float]
+    owner_share_shooting: Optional[float]
+    owner_share_addons: Optional[float]
     cancellation_rate: float
     addon_attach_rate: float
     top_addons: List[RevenueLineRead]
@@ -72,11 +98,20 @@ class BusinessFiguresRead(_Read):
 class MemberRowRead(_Read):
     member_id: Optional[int]
     name: Optional[str]
-    income: float
+    total_income: float
+    deposit_income: float
+    shooting_income: float
+    addons_income: float
     booked_revenue: float
-    commission_earned: float
+    shot_revenue: float
     appointments_made: int
+    appointments_booked: int
     average_appointment_value: float
+    photographer_share_total: float
+    photographer_share_deposit: float
+    photographer_share_shooting: float
+    photographer_share_addons: float
+    photographer_share_rate: Optional[float]
     cancellation_rate: float
 
 
@@ -84,11 +119,13 @@ class SeriesPointRead(_Read):
     start: date
     income: float
     deposit_income: float
-    balance_income: float
+    shooting_income: float
+    addons_income: float
 
 
 class BusinessOverviewRead(_Read):
     business_id: int
+    my_member_id: int
     period_from: date
     period_to: date
     group_by: Optional[str]

@@ -5,7 +5,7 @@ from datetime import datetime
 
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus as S
 from app.domain.business.errors.business_errors import BusinessError, UnauthorizedBusinessAction
-from tests.domain.overview.conftest import appointment
+from tests.domain.overview.conftest import appointment, line
 
 
 def rows(result):
@@ -22,26 +22,41 @@ class TestRows:
 
         paula = rows(overview())[7]
 
-        assert (paula.name, paula.income, paula.booked_revenue, paula.commission_earned) == ("Paula", 450, 400, 80)
+        assert (paula.name, paula.total_income, paula.booked_revenue, paula.photographer_share_total) == ("Paula", 450, 400, 80)
         assert (paula.appointments_made, paula.average_appointment_value) == (2, 200)
         assert paula.cancellation_rate == pytest.approx(1 / 3)
+
+    def test_a_row_carries_its_income_split_counts_and_share_rate(self, read, overview):
+        read.appointments = [appointment(price=330.0, commission=70.0, addons=[line(1, 30.0, commission=10.0)]),
+                             appointment(on=datetime(2026, 10, 25))]
+
+        paula = rows(overview())[7]
+
+        assert (paula.deposit_income, paula.shooting_income, paula.addons_income) == (100, 250, 30)
+        assert (paula.photographer_share_deposit, paula.photographer_share_shooting,
+                paula.photographer_share_addons) == (0, 60, 10)
+        assert (paula.appointments_made, paula.appointments_booked, paula.shot_revenue) == (1, 2, 330)
+        assert paula.photographer_share_rate == pytest.approx(70 / 330)
+
+    def test_a_member_who_shot_nothing_has_no_rate(self, overview):
+        assert rows(overview())[8].photographer_share_rate is None
 
     def test_a_retained_deposit_is_income_of_the_assigned_member_with_no_commission(self, read, overview):
         read.appointments = [appointment(status=S.CANCELED)]
 
         paula = rows(overview())[7]
 
-        assert (paula.income, paula.commission_earned, paula.booked_revenue) == (50, 0, 0)
+        assert (paula.total_income, paula.photographer_share_total, paula.booked_revenue) == (50, 0, 0)
 
-    def test_the_owners_own_row_shows_no_commission(self, read, overview):
+    def test_the_owners_own_row_shows_no_photographer_share(self, read, overview):
         read.appointments = [appointment(member_id=1, commission=40.0)]
 
-        assert rows(overview())[1].commission_earned == 0
+        assert rows(overview())[1].photographer_share_total == 0
 
     def test_unassigned_appointments_get_their_own_row(self, read, overview):
         read.appointments = [appointment(member_id=None)]
 
-        assert rows(overview())[None].income == 250
+        assert rows(overview())[None].total_income == 250
 
     def test_rows_add_up_to_the_business_total(self, read, overview):
         read.appointments = [appointment(), appointment(member_id=8, price=500.0), appointment(member_id=None),
@@ -50,10 +65,12 @@ class TestRows:
 
         result = overview()
 
-        assert sum(r.income for r in result.members) == pytest.approx(result.business.total_income)
+        assert sum(r.total_income for r in result.members) == pytest.approx(result.business.total_income)
         assert sum(r.booked_revenue for r in result.members) == pytest.approx(result.business.booked_revenue)
-        assert sum(r.commission_earned for r in result.members) == pytest.approx(result.business.commission_payable)
+        assert sum(r.photographer_share_total for r in result.members) == pytest.approx(result.business.photographer_share_total)
         assert sum(r.appointments_made for r in result.members) == result.business.appointments_made
+        assert sum(r.appointments_booked for r in result.members) == result.business.appointments_booked
+        assert sum(r.shot_revenue for r in result.members) == pytest.approx(result.business.shot_revenue)
 
 
 class TestPhotographerView:
@@ -67,7 +84,7 @@ class TestPhotographerView:
 
         assert result.business is None
         assert [r.member_id for r in result.members] == [7]
-        assert (result.members[0].income, result.members[0].commission_earned) == (250, 70)
+        assert (result.members[0].total_income, result.members[0].photographer_share_total) == (250, 70)
         assert result.comparison is None and result.series is None
 
     def test_asking_for_their_own_row_is_fine(self, overview):

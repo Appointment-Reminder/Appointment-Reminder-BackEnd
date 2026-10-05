@@ -20,26 +20,26 @@ class TestIncomeFigures:
 
         b = figures(overview)
 
-        assert (b.deposit_income, b.balance_income, b.total_income) == (50, 200, 250)
-        assert (b.commission_payable, b.owner_take) == (70, 180)
+        assert (b.deposit_income, b.shooting_income, b.total_income) == (50, 200, 250)
+        assert (b.photographer_share_total, b.owner_share_total) == (70, 180)
 
-    def test_deposit_and_balance_are_dated_separately(self, read, overview):
+    def test_deposit_and_shooting_income_are_dated_separately(self, read, overview):
         read.appointments = [appointment(booked=datetime(2026, 9, 20), on=datetime(2026, 10, 10))]
 
         b = figures(overview)
-        assert (b.deposit_income, b.balance_income) == (0, 200)
+        assert (b.deposit_income, b.shooting_income) == (0, 200)
 
         read.appointments = [appointment(booked=datetime(2026, 10, 2), on=datetime(2026, 11, 20, 10))]
         b = figures(overview)
-        assert (b.deposit_income, b.balance_income, b.outstanding_balance) == (50, 0, 0)
+        assert (b.deposit_income, b.shooting_income, b.outstanding_balance) == (50, 0, 0)
 
     def test_a_canceled_appointment_keeps_only_its_retained_deposit(self, read, overview):
         read.appointments = [appointment(status=S.CANCELED)]
 
         b = figures(overview)
 
-        assert (b.deposit_income, b.balance_income, b.outstanding_balance) == (50, 0, 0)
-        assert (b.booked_revenue, b.appointments_made, b.commission_payable) == (0, 0, 0)
+        assert (b.deposit_income, b.shooting_income, b.outstanding_balance) == (50, 0, 0)
+        assert (b.booked_revenue, b.appointments_made, b.photographer_share_total) == (0, 0, 0)
 
     def test_a_refunded_appointment_counts_for_nothing(self, read, overview):
         read.appointments = [appointment(status=S.REFUNDED)]
@@ -53,21 +53,37 @@ class TestIncomeFigures:
 
         b = figures(overview)
 
-        assert (b.deposit_income, b.balance_income, b.outstanding_balance) == (50, 0, 200)
-        assert b.commission_payable == 0
+        assert (b.deposit_income, b.shooting_income, b.outstanding_balance) == (50, 0, 200)
+        assert b.photographer_share_total == 0
 
-    def test_booked_revenue_and_appointments_made_count_by_booking_date(self, read, overview):
+    def test_appointments_made_count_the_shoots_done_and_booked_the_bookings(self, read, overview):
         read.appointments = [appointment(on=datetime(2026, 12, 1)), appointment(booked=datetime(2026, 9, 1))]
 
         b = figures(overview)
 
-        assert (b.booked_revenue, b.appointments_made) == (250, 1)
+        assert (b.appointments_booked, b.booked_revenue) == (1, 250)
+        assert (b.appointments_made, b.shot_revenue) == (1, 250)
+
+    def test_a_shoot_still_to_come_is_not_made_and_a_canceled_booking_is_not_booked(self, read, overview):
+        read.appointments = [appointment(on=datetime(2026, 10, 25)), appointment(status=S.CANCELED)]
+
+        b = figures(overview)
+
+        assert (b.appointments_made, b.appointments_booked, b.shot_revenue) == (0, 1, 0)
+
+    def test_the_average_appointment_value_is_the_full_price_of_the_shoots_done(self, read, overview):
+        read.appointments = [appointment(price=200.0), appointment(price=400.0, addons=[line(1, 30.0)]),
+                             appointment(price=1000.0, on=datetime(2026, 12, 1))]
+
+        b = figures(overview)
+
+        assert (b.shot_revenue, b.appointments_made, b.average_appointment_value) == (600, 2, 300)
 
     def test_an_empty_period_returns_zeros(self, overview):
         b = figures(overview)
 
-        assert (b.total_income, b.deposit_income, b.balance_income, b.outstanding_balance, b.booked_revenue,
-                b.appointments_made, b.commission_payable, b.owner_take) == (0, 0, 0, 0, 0, 0, 0, 0)
+        assert (b.total_income, b.deposit_income, b.shooting_income, b.outstanding_balance, b.booked_revenue,
+                b.appointments_made, b.photographer_share_total, b.owner_share_total) == (0, 0, 0, 0, 0, 0, 0, 0)
 
     def test_money_is_rounded_to_cents(self, read, overview):
         read.appointments = [appointment(price=100.0, deposit=33.333, commission=0)]
@@ -75,7 +91,7 @@ class TestIncomeFigures:
 
         b = figures(overview)
 
-        assert (b.deposit_income, b.balance_income, b.total_income) == (33.33, 66.67, 100.0)
+        assert (b.deposit_income, b.shooting_income, b.total_income) == (33.33, 66.67, 100.0)
 
 
 class TestPeriodDays:
@@ -107,67 +123,99 @@ class TestPeriodDays:
 
 
 class TestAddonIncome:
-    def test_addon_income_is_part_of_the_balance_income(self, read, overview):
+    def test_income_is_split_into_deposit_shooting_and_addons(self, read, overview):
         read.appointments = [appointment(price=330.0, addons=[line(1, 30.0), line(2, 100.0, quantity=2)])]
 
         b = figures(overview)
 
-        assert (b.addon_income, b.package_balance, b.balance_income) == (130, 150, 280)
-        assert b.package_balance + b.addon_income == b.balance_income
+        assert (b.deposit_income, b.shooting_income, b.addons_income) == (50, 150, 130)
+        assert b.deposit_income + b.shooting_income + b.addons_income == b.total_income == 330
 
     @pytest.mark.parametrize("kw", [dict(status=S.CANCELED), dict(status=S.REFUNDED),
                                     dict(on=datetime(2026, 10, 25))])
     def test_addons_of_canceled_refunded_or_future_appointments_are_not_income(self, read, overview, kw):
         read.appointments = [appointment(price=280.0, addons=[line(1, 30.0)], **kw)]
 
-        assert figures(overview).addon_income == 0
+        assert figures(overview).addons_income == 0
 
 
-class TestCommissionPayable:
+class TestPhotographerShare:
     @pytest.mark.parametrize("kw", [dict(status=S.CANCELED), dict(status=S.REFUNDED),
                                     dict(on=datetime(2026, 10, 25)), dict(member_id=1), dict(member_id=None)])
     def test_owes_nothing_when_canceled_refunded_future_owner_or_unassigned(self, read, overview, kw):
         read.appointments = [appointment(**kw)]
 
-        assert figures(overview).commission_payable == 0
+        assert figures(overview).photographer_share_total == 0
 
-    def test_owner_take_keeps_every_deposit_and_the_owners_own_appointments(self, read, overview):
+    def test_owner_share_total_keeps_every_deposit_and_the_owners_own_appointments(self, read, overview):
         read.appointments = [appointment(), appointment(member_id=1, commission=40.0),
                              appointment(status=S.CANCELED)]
 
         b = figures(overview)
 
-        assert (b.total_income, b.commission_payable, b.owner_take) == (250 + 250 + 50, 70, 480)
+        assert (b.total_income, b.photographer_share_total, b.owner_share_total) == (250 + 250 + 50, 70, 480)
 
     def test_a_commission_larger_than_the_balance_is_reported_as_frozen_and_flagged(self, read, overview):
         read.appointments = [appointment(commission=300.0), appointment()]
 
         b = figures(overview)
 
-        assert (b.commission_payable, b.commissions_above_balance) == (370, 1)
-        assert b.owner_take == 500 - 370
+        assert (b.photographer_share_total, b.commissions_above_balance) == (370, 1)
+        assert b.owner_share_total == 500 - 370
 
     def test_the_commission_is_read_with_the_current_role_of_the_member(self, read, members, overview):
         read.appointments = [appointment(member_id=7)]
         members[2].role = MemberRole.OWNER  # Paula is now an owner
 
-        assert figures(overview).commission_payable == 0
+        assert figures(overview).photographer_share_total == 0
+
+
+class TestShares:
+    def test_each_category_splits_into_an_owner_share_and_a_photographer_share(self, read, overview):
+        read.appointments = [appointment(price=330.0, commission=70.0, addons=[line(1, 30.0, commission=10.0),
+                                                                              line(2, 100.0, quantity=2)])]
+
+        b = figures(overview)
+
+        assert (b.photographer_share_deposit, b.photographer_share_shooting, b.photographer_share_addons) == (0, 60, 10)
+        assert (b.owner_share_deposit, b.owner_share_shooting, b.owner_share_addons) == (50, 90, 120)
+        assert (b.photographer_share_total, b.owner_share_total) == (70, 260)
+
+    def test_the_owners_own_appointment_has_no_photographer_share(self, read, overview):
+        read.appointments = [appointment(member_id=1, commission=40.0)]
+
+        b = figures(overview)
+
+        assert (b.photographer_share_total, b.owner_share_shooting, b.owner_share_total) == (0, 200, 250)
+
+    def test_the_photographer_share_rate_is_the_share_of_the_value_of_the_shoots_done(self, read, overview):
+        read.appointments = [appointment(), appointment(on=datetime(2026, 12, 1))]
+
+        assert figures(overview).photographer_share_rate == pytest.approx(70 / 250)
+
+    def test_the_rate_is_empty_when_nothing_was_shot(self, overview):
+        assert figures(overview).photographer_share_rate is None
 
 
 class TestAccess:
-    def test_the_owner_sees_owner_take(self, read, overview):
+    def test_the_owner_sees_owner_share_total(self, read, overview):
         read.appointments = [appointment()]
 
-        assert overview().business.owner_take == 180
+        assert overview().business.owner_share_total == 180
 
-    def test_an_admin_sees_the_business_without_owner_take(self, read, overview, as_member):
+    def test_an_admin_sees_the_business_without_owner_share_total(self, read, overview, as_member):
         as_member(2)
         read.appointments = [appointment()]
 
         result = overview()
 
         assert result.business.total_income == 250
-        assert result.business.owner_take is None
+        assert result.business.owner_share_total is None
+
+    def test_the_caller_is_told_which_member_they_are(self, overview, as_member):
+        for member_id in (1, 2, 7):
+            as_member(member_id)
+            assert overview().my_member_id == member_id
 
     def test_a_non_member_is_refused(self, overview):
         with pytest.raises(BusinessError):

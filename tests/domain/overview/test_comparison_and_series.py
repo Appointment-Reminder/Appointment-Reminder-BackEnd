@@ -1,7 +1,7 @@
 # tests/domain/overview/test_comparison_and_series.py
 from datetime import date, datetime
 
-from tests.domain.overview.conftest import appointment
+from tests.domain.overview.conftest import appointment, line
 
 OCTOBER = (date(2026, 10, 1), date(2026, 10, 30))
 
@@ -24,7 +24,20 @@ class TestComparison:
         assert c.previous.appointments_made == 1
         assert c.change_percent.total_income == 50
         assert c.change_percent.booked_revenue == 50
-        assert c.change_percent.commission_payable is None  # previous was 0
+        assert c.change_percent.photographer_share_total is None  # previous was 0
+
+    def test_the_previous_period_carries_counts_average_and_shares(self, read, overview):
+        read.appointments = [
+            appointment(booked=datetime(2026, 9, 5), on=datetime(2026, 9, 12), price=100.0, deposit=0, commission=20.0),
+            appointment(booked=datetime(2026, 10, 5), on=datetime(2026, 10, 12), price=150.0, deposit=0, commission=60.0)]
+
+        c = overview(period=OCTOBER).comparison
+
+        assert (c.previous.appointments_booked, c.previous.average_appointment_value) == (1, 100)
+        assert (c.previous.photographer_share_shooting, c.previous.owner_share_shooting) == (20, 80)
+        assert c.change_percent.average_appointment_value == 50
+        assert c.change_percent.photographer_share_total == 200
+        assert c.change_percent.appointments_made == 0
 
     def test_a_previous_value_of_zero_gives_no_percentage(self, read, overview):
         read.appointments = [appointment()]
@@ -41,13 +54,13 @@ class TestComparison:
 
         assert overview(period=OCTOBER).comparison.change_percent.total_income == -50
 
-    def test_owner_take_is_compared_only_for_the_owner(self, read, overview, as_member):
+    def test_owner_share_total_is_compared_only_for_the_owner(self, read, overview, as_member):
         read.appointments = [appointment(booked=datetime(2026, 9, 5), on=datetime(2026, 9, 12))]
-        assert overview(period=OCTOBER).comparison.previous.owner_take == 180
+        assert overview(period=OCTOBER).comparison.previous.owner_share_total == 180
 
         as_member(2)
         c = overview(period=OCTOBER).comparison
-        assert c.previous.owner_take is None and c.change_percent.owner_take is None
+        assert c.previous.owner_share_total is None and c.change_percent.owner_share_total is None
 
 
 class TestSeries:
@@ -60,7 +73,16 @@ class TestSeries:
         series = overview(period=(date(2026, 10, 1), date(2026, 10, 5)), group_by="day").series
 
         assert [(p.start.day, p.income) for p in series] == [(1, 0), (2, 50), (3, 0), (4, 200), (5, 0)]
-        assert series[3].balance_income == 200 and series[1].deposit_income == 50
+        assert series[3].shooting_income == 200 and series[1].deposit_income == 50
+        assert series[3].addons_income == 0
+
+    def test_addons_are_their_own_income_in_the_shoot_bucket(self, read, overview):
+        read.appointments = [appointment(price=280.0, addons=[line(1, 30.0)], booked=datetime(2026, 10, 2),
+                                         on=datetime(2026, 10, 4))]
+
+        series = overview(period=(date(2026, 10, 3), date(2026, 10, 5)), group_by="day").series
+
+        assert (series[1].shooting_income, series[1].addons_income, series[1].income) == (200, 30, 230)
 
     def test_week_buckets_start_on_monday(self, read, overview):
         read.appointments = [appointment(booked=datetime(2026, 10, 7), on=datetime(2026, 10, 14))]

@@ -37,10 +37,10 @@ def appointment(booked=datetime(2026, 10, 2, 10), on=datetime(2026, 10, 10, 10),
     return Appointment(**values)
 
 
-def line(addon_id=1, total=30.0, quantity=1):
+def line(addon_id=1, total=30.0, quantity=1, commission=None):
     return AppointmentAddon(
         addon_id=addon_id, addon_price_id=1, quantity=quantity, unit_price=total / quantity, unit_duration=0,
-        unit_commission_percent=None, unit_commission_amount=None, price_total=total, commission_total=None)
+        unit_commission_percent=None, unit_commission_amount=None, price_total=total, commission_total=commission)
 
 
 class FakeOverviewRead:

@@ -51,6 +51,10 @@ def _deposit_income(a: Appointment) -> float:
     return 0.0 if AppointmentStatus(a.status) == AppointmentStatus.REFUNDED else a.deposit_amount or 0.0
 
 
+def _addons_total(a: Appointment) -> float:
+    return sum(line.price_total for line in a.addons)
+
+
 def _balance_is_due(a: Appointment, now: datetime) -> bool:
     return _is_active(a) and _paris(a.appointment_date) <= now
 
@@ -83,37 +87,58 @@ def _next_bucket(start: date, group_by: str) -> date:
 class _Totals:
     """The sums of one set of appointments (the business, or one member's bucket) over one period."""
     deposit_income: float = 0.0
-    balance_income: float = 0.0
-    addon_income: float = 0.0
+    shooting_income: float = 0.0
+    addons_income: float = 0.0
     outstanding_balance: float = 0.0
     booked_revenue: float = 0.0
+    shot_revenue: float = 0.0
     appointments_made: int = 0
-    booked: int = 0
+    appointments_booked: int = 0
+    bookings: int = 0
     lost: int = 0
-    commission_payable: float = 0.0
+    photographer_share_shooting: float = 0.0
+    photographer_share_addons: float = 0.0
     commissions_above_balance: int = 0
 
     @property
     def income(self) -> float:
-        return self.deposit_income + self.balance_income
+        return self.deposit_income + self.shooting_income + self.addons_income
 
     @property
-    def owner_take(self) -> float:
-        return self.income - self.commission_payable
+    def photographer_share(self) -> float:
+        return self.photographer_share_shooting + self.photographer_share_addons
+
+    @property
+    def owner_share_shooting(self) -> float:
+        return self.shooting_income - self.photographer_share_shooting
+
+    @property
+    def owner_share_addons(self) -> float:
+        return self.addons_income - self.photographer_share_addons
+
+    @property
+    def owner_share(self) -> float:
+        """The whole deposit stays with the owner."""
+        return self.deposit_income + self.owner_share_shooting + self.owner_share_addons
 
     @property
     def average_value(self) -> float:
-        return self.booked_revenue / self.appointments_made if self.appointments_made else 0.0
+        return self.shot_revenue / self.appointments_made if self.appointments_made else 0.0
+
+    @property
+    def photographer_share_rate(self) -> Optional[float]:
+        return self.photographer_share / self.shot_revenue if self.shot_revenue else None
 
     @property
     def cancellation_rate(self) -> float:
-        return _rate(self.lost, self.booked)
+        return _rate(self.lost, self.bookings)
 
 
 @dataclass
 class _Day:
     deposit_income: float = 0.0
-    balance_income: float = 0.0
+    shooting_income: float = 0.0
+    addons_income: float = 0.0
 
 
 class BusinessOverviewService:
@@ -168,13 +193,14 @@ class BusinessOverviewService:
         rows = self._member_rows(appointments, members, roles, period_from, period_to, now)
         if not sees_business:
             return BusinessOverview(
-                business_id=business_id, period_from=period_from, period_to=period_to, business=None,
+                business_id=business_id, my_member_id=caller.id, period_from=period_from, period_to=period_to,
+                business=None,
                 members=[r for r in rows if r.member_id == caller.id], group_by=group_by)
 
         is_owner = caller.role == MemberRole.OWNER
         totals = self._totals(appointments, roles, period_from, period_to, now)
         return BusinessOverview(
-            business_id=business_id, period_from=period_from, period_to=period_to,
+            business_id=business_id, my_member_id=caller.id, period_from=period_from, period_to=period_to,
             business=self._business_figures(
                 business_id, appointments, totals, is_owner, period_from, period_to),
             members=rows,
@@ -195,20 +221,25 @@ class BusinessOverviewService:
         for a in appointments:
             status = AppointmentStatus(a.status)
             if start <= _day(a.created_at) <= end:
-                t.booked += 1
+                t.bookings += 1
                 if status in _INACTIVE:
                     t.lost += 1
                 else:
-                    t.appointments_made += 1
+                    t.appointments_booked += 1
                     t.booked_revenue += a.price_at_booking or 0.0
                 t.deposit_income += _deposit_income(a)
             if _is_active(a) and start <= _day(a.appointment_date) <= end:
                 owes = self._owes_commission(a, roles)
                 if _balance_is_due(a, now):
-                    t.balance_income += _balance(a)
-                    t.addon_income += sum(line.price_total for line in a.addons)
+                    addons = _addons_total(a)
+                    t.appointments_made += 1
+                    t.shot_revenue += a.price_at_booking or 0.0
+                    t.shooting_income += _balance(a) - addons
+                    t.addons_income += addons
                     if owes:
-                        t.commission_payable += a.commission_amount_at_booking or 0.0
+                        addons_commission = sum(line.commission_total or 0.0 for line in a.addons)
+                        t.photographer_share_addons += addons_commission
+                        t.photographer_share_shooting += (a.commission_amount_at_booking or 0.0) - addons_commission
                 else:
                     t.outstanding_balance += _balance(a)
                 if owes and (a.commission_amount_at_booking or 0.0) > _balance(a):
@@ -228,7 +259,7 @@ class BusinessOverviewService:
         by_source: Dict[Optional[str], int] = defaultdict(int)
         with_addons = 0
         for a in made:
-            addons_total = sum(line.price_total for line in a.addons)
+            addons_total = _addons_total(a)
             package_revenue = (a.price_at_booking or 0.0) - addons_total
             label = packages.get(a.package_id)
             for bucket, key in ((by_package, a.package_id), (by_category, label.category_id if label else None)):
@@ -248,15 +279,23 @@ class BusinessOverviewService:
         return BusinessFigures(
             total_income=_money(t.income),
             deposit_income=_money(t.deposit_income),
-            balance_income=_money(t.balance_income),
-            package_balance=_money(t.balance_income - t.addon_income),
-            addon_income=_money(t.addon_income),
+            shooting_income=_money(t.shooting_income),
+            addons_income=_money(t.addons_income),
             outstanding_balance=_money(t.outstanding_balance),
             booked_revenue=_money(t.booked_revenue),
+            shot_revenue=_money(t.shot_revenue),
             appointments_made=t.appointments_made,
-            commission_payable=_money(t.commission_payable),
-            owner_take=_money(t.owner_take) if is_owner else None,
+            appointments_booked=t.appointments_booked,
             average_appointment_value=_money(t.average_value),
+            photographer_share_total=_money(t.photographer_share),
+            photographer_share_deposit=0.0,
+            photographer_share_shooting=_money(t.photographer_share_shooting),
+            photographer_share_addons=_money(t.photographer_share_addons),
+            photographer_share_rate=t.photographer_share_rate,
+            owner_share_total=_money(t.owner_share) if is_owner else None,
+            owner_share_deposit=_money(t.deposit_income) if is_owner else None,
+            owner_share_shooting=_money(t.owner_share_shooting) if is_owner else None,
+            owner_share_addons=_money(t.owner_share_addons) if is_owner else None,
             cancellation_rate=t.cancellation_rate,
             addon_attach_rate=_rate(with_addons, len(made)),
             top_addons=lines(by_addon, addon_names.get)[:TOP_ADDONS],
@@ -281,18 +320,31 @@ class BusinessOverviewService:
         for key in keys:
             t = self._totals(grouped.get(key, []), roles, start, end, now)
             rows.append(MemberRow(
-                member_id=key, name=names.get(key), income=_money(t.income), booked_revenue=_money(t.booked_revenue),
-                commission_earned=_money(t.commission_payable), appointments_made=t.appointments_made,
-                average_appointment_value=_money(t.average_value), cancellation_rate=t.cancellation_rate))
+                member_id=key, name=names.get(key), total_income=_money(t.income),
+                deposit_income=_money(t.deposit_income), shooting_income=_money(t.shooting_income),
+                addons_income=_money(t.addons_income), booked_revenue=_money(t.booked_revenue),
+                shot_revenue=_money(t.shot_revenue), appointments_made=t.appointments_made,
+                appointments_booked=t.appointments_booked, average_appointment_value=_money(t.average_value),
+                photographer_share_total=_money(t.photographer_share), photographer_share_deposit=0.0,
+                photographer_share_shooting=_money(t.photographer_share_shooting),
+                photographer_share_addons=_money(t.photographer_share_addons),
+                photographer_share_rate=t.photographer_share_rate, cancellation_rate=t.cancellation_rate))
         return rows
 
     # COMPARISON
     def _headline(self, t: _Totals, is_owner: bool) -> Headline:
         return Headline(
             total_income=_money(t.income), deposit_income=_money(t.deposit_income),
-            balance_income=_money(t.balance_income), booked_revenue=_money(t.booked_revenue),
-            appointments_made=t.appointments_made, commission_payable=_money(t.commission_payable),
-            owner_take=_money(t.owner_take) if is_owner else None)
+            shooting_income=_money(t.shooting_income), addons_income=_money(t.addons_income),
+            booked_revenue=_money(t.booked_revenue), appointments_made=t.appointments_made,
+            appointments_booked=t.appointments_booked, average_appointment_value=_money(t.average_value),
+            photographer_share_total=_money(t.photographer_share), photographer_share_deposit=0.0,
+            photographer_share_shooting=_money(t.photographer_share_shooting),
+            photographer_share_addons=_money(t.photographer_share_addons),
+            owner_share_total=_money(t.owner_share) if is_owner else None,
+            owner_share_deposit=_money(t.deposit_income) if is_owner else None,
+            owner_share_shooting=_money(t.owner_share_shooting) if is_owner else None,
+            owner_share_addons=_money(t.owner_share_addons) if is_owner else None)
 
     def _comparison(self, appointments: List[Appointment], roles: Dict[int, MemberRole], current: _Totals,
                     is_owner: bool, start: date, end: date, now: datetime) -> Comparison:
@@ -318,8 +370,11 @@ class BusinessOverviewService:
                 buckets[_bucket_start(booked, group_by)].deposit_income += _deposit_income(a)
             shoot = _day(a.appointment_date)
             if start <= shoot <= end and _balance_is_due(a, now):
-                buckets[_bucket_start(shoot, group_by)].balance_income += _balance(a)
+                addons = _addons_total(a)
+                buckets[_bucket_start(shoot, group_by)].shooting_income += _balance(a) - addons
+                buckets[_bucket_start(shoot, group_by)].addons_income += addons
 
-        return [SeriesPoint(start=key, income=_money(b.deposit_income + b.balance_income),
-                            deposit_income=_money(b.deposit_income), balance_income=_money(b.balance_income))
+        return [SeriesPoint(start=key, income=_money(b.deposit_income + b.shooting_income + b.addons_income),
+                            deposit_income=_money(b.deposit_income), shooting_income=_money(b.shooting_income),
+                            addons_income=_money(b.addons_income))
                 for key, b in buckets.items()]

@@ -25,7 +25,7 @@ Whether an Add-on carries a duration and whether it can be booked in a quantity 
 _Avoid_: Kind, category (a Package Category is something else)
 
 **Add-on Price**:
-The single amount charged for an Add-on from an effective date onward. It has no deposit; it is added to the appointment's remaining balance.
+The single amount charged for an Add-on from an effective date onward. It has no deposit; it is part of the appointment's Add-on Income.
 _Avoid_: Add-on fee
 
 **Appointment Add-on**:
@@ -33,7 +33,7 @@ An Add-on booked on one appointment, with a quantity (at least 1, always 1 if th
 _Avoid_: Booked extra
 
 **Commission**:
-The share of a Package's or Add-on's price earned by a business member, either a percentage or a flat amount, defined per member and per Package or Add-on. A missing commission means 0. It is paid out of the Balance Income, never out of the deposit, which stays entirely with the business owner.
+The share of a Package's or Add-on's price earned by a business member, either a percentage or a flat amount, defined per member and per Package or Add-on. A missing commission means 0. It yields the Photographer Share of Shooting Income and Add-on Income, never of the deposit, which stays entirely with the business owner.
 _Avoid_: Cut, fee
 
 **Commission Correction**:
@@ -43,22 +43,45 @@ _Avoid_: Commission update (ambiguous with adding a new version)
 **Unresolved Add-on**:
 An Add-on label from a Jotform submission that matched no Add-on Alias. It is kept on the appointment and flagged for manual resolution without blocking the Package booking.
 
+**Income**:
+What an appointment brings in, split into three categories: Deposit Income, Shooting Income and Add-on Income. Payments are not tracked: income is derived from the appointment's amounts and status. Each category is itself split into an Owner Share and a Photographer Share.
+
 **Deposit Income**:
-The deposit of an appointment, assumed paid by the client on the day of booking. Payments are not tracked: income is derived from the appointment's amounts and status.
+The deposit of an appointment, assumed paid by the client on the day of booking. Its Photographer Share is always 0.
 _Avoid_: Down payment, advance
 
-**Balance Income**:
-The remaining amount of an appointment (package balance plus Add-ons), assumed paid on the day of the appointment.
-_Avoid_: Final payment
+**Shooting Income**:
+The Package price minus its deposit, excluding Add-ons, assumed paid on the day of the shoot.
+_Avoid_: Balance Income, package balance, appointment income (ambiguous with the appointment itself)
+
+**Add-on Income**:
+The total price of an appointment's Appointment Add-ons, assumed paid on the day of the shoot.
+_Avoid_: Extras income
 
 **Retained Deposit**:
 The deposit of a canceled appointment, which the business keeps. The rest of the price is never collected. A refunded appointment keeps nothing: neither its deposit nor its balance is income.
 _Avoid_: Cancellation fee
 
-**Commission Payable**:
-The Commission owed to a member once an appointment's Balance Income is due. A canceled or refunded appointment earns the member nothing. The business owner owes no Commission to themselves on their own appointments.
-_Avoid_: Payout
+**Photographer Share**:
+The part of an income category that goes to the member who shot the appointment, as defined by their Commission. It is due once the shoot has happened. A canceled or refunded appointment earns the member nothing. The business owner has no Photographer Share on their own appointments.
+_Avoid_: Commission payable, commission earned, payout
 
-**Owner Take**:
-What the business owner keeps: all income (deposits and balances) minus the Commission Payable to the other members. It includes the whole of every deposit and the owner's own appointments.
-_Avoid_: Profit, net (it ignores business costs)
+**Owner Share**:
+The part of an income category the business owner keeps: income minus the Photographer Share. It includes the whole of every Deposit Income and the owner's own appointments.
+_Avoid_: Owner take, profit, net (it ignores business costs)
+
+**Appointment Made**:
+An active appointment whose shoot date falls in the period and has already passed. Bookings and deposits are not part of it.
+_Avoid_: Appointment done, completed
+
+**Appointment Value**:
+The total price of an appointment: deposit, shooting and Add-ons together. The average Appointment Value of a period is the sum of the values of its Appointments Made divided by their number.
+_Avoid_: Ticket, basket
+
+**Photographer Share Rate**:
+The percentage of the Appointment Value that goes to the photographer: the Photographer Share over the Appointment Values of the Appointments Made in the period, deposits included.
+_Avoid_: Commission rate (that is the configured Commission), effective rate
+
+**Appointment Booked**:
+An active appointment created in the period, whatever its shoot date. Canceled and refunded bookings are not counted.
+_Avoid_: Reservation
