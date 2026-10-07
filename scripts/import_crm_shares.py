@@ -97,7 +97,7 @@ class Importer:
         for a in db.exec(select(Addon).where(Addon.business_id == bid)).all():
             self.addons[normalize_alias(a.jotform_alias).casefold()] = a
         for a in db.exec(select(Appointment).where(Appointment.business_id == bid)).all():
-            self.appointments[self.key(a.appointment_date, f"{a.client_first_name or ''} {a.client_last_name or ''}")].append(a)
+            self.appointments[normalize_name(f"{a.client_first_name or ''} {a.client_last_name or ''}")].append(a)
 
     @staticmethod
     def key(date: datetime | str, full_name: str) -> tuple[str, str]:
@@ -188,13 +188,14 @@ class Importer:
         share = photographer_share(crm)
         note = tips_note(crm)
 
-        matches = self.appointments.get(key, [])
-        if len(matches) > 1:
-            self.report["appointment skipped (ambiguous in db)"] += 1
-            self.log(f"{len(matches)} DB appointments match {full_name} on {crm['date']}: left untouched")
-            return
+        matches = self.appointments.get(normalize_name(full_name), [])
         if matches:
-            appointment = matches[0]
+            # a client can come back: take the DB appointment closest to the CRM date
+            appointment = min(matches, key=lambda a: abs(a.appointment_date - at))
+            if len(matches) > 1:
+                self.log(f"{len(matches)} DB appointments match {full_name}: used the one on {appointment.appointment_date:%Y-%m-%d} for CRM {crm['date']}")
+            if appointment.member_id is None:
+                appointment.member_id = self.members[crm["photographer"]]
             appointment.package_price_id = price.id
             self.report["appointment updated"] += 1
         else:
@@ -209,7 +210,7 @@ class Importer:
                 status=AppointmentStatus.COMPLETED.value,
             )
             self.db.add(appointment)
-            self.appointments[key].append(appointment)
+            self.appointments[normalize_name(full_name)].append(appointment)
             self.report["appointment created"] += 1
         # the add-on lines are folded in afterwards by finish_totals()
         if note and note not in (appointment.appointment_note or ""):
