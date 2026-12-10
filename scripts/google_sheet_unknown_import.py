@@ -20,7 +20,16 @@ from app.adapters.session import engine
 from app.adapters.sql_model_adapter.package.models.package import Package as PackageSQL
 from app.adapters.sql_model_adapter.package.models.package_price import PackagePrice as PackagePriceSQL
 from app.adapters.sql_model_adapter.appointment.models.appointment import Appointment as AppointmentSQL
+from app.adapters.sql_model_adapter.addon.models.addon import Addon  # registers the addon table that unresolved_addon points to
 from app.adapters.sql_model_adapter.addon.models.unresolved_addon import UnresolvedAddon as UnresolvedAddonSQL
+from app.adapters.sql_model_adapter.addon.models.addon import Addon as AddonSQL
+from app.adapters.sql_model_adapter.addon.models.appointment_addon import AppointmentAddon as AppointmentAddonSQL
+from app.adapters.sql_model_adapter.addon.adapters.sql_model_addon_repository_adapter import SQLModelAddonRepositoryAdapter
+from app.adapters.sql_model_adapter.addon.adapters.sql_model_addon_price_repository_adapter import SQLModelAddonPriceRepositoryAdapter
+from app.adapters.sql_model_adapter.addon.adapters.sql_model_addon_commission_repository_adapter import SQLModelAddonCommissionRepositoryAdapter
+from app.domain.addon.models.addon_alias import normalize_alias
+from app.domain.addon.models.appointment_addon import with_quantity
+from app.domain.addon.service.addon_booking import AddonBookingResolver
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
 
 BUSINESS_ID = 7
@@ -32,6 +41,9 @@ PHOTOGRAPHER_MEMBER_MAP = {
     "Pinhas Cohen": 9,
     "Carolina Evanno": 10,
 }
+
+# photographers whose commission is the appointment's balance (price - deposit)
+PAID_ON_BALANCE = {"Pinhas Cohen", "Carolina Evanno"}
 
 def parse_date(raw):
     try:
@@ -51,6 +63,55 @@ def get_price_at_date(db: Session, package_id: int, at_date: datetime) -> Packag
         .limit(1)
     ).first()
 
+def parse_addon_entries(raw) -> list[tuple[str, int]]:
+    """(label, quantity) per entry of an Add-ons cell like 'None|0|0|1|false;;Privacy Opt Out Casual|80|40|1|true'.
+
+    Only the first part (the name) is matched against the Add-on aliases; the quantity is the fourth part.
+    """
+    if raw is None or str(raw).strip() in ("", "nan"):
+        return []
+    entries = []
+    for entry in str(raw).split(";;"):
+        parts = entry.split("|")
+        label = normalize_alias(parts[0])
+        if not label:
+            continue
+        try:
+            quantity = max(1, int(parts[3]))
+        except (IndexError, ValueError):
+            quantity = 1
+        entries.append((label, quantity))
+    return entries
+
+def book_addons(db: Session, resolver: AddonBookingResolver, appointment: AppointmentSQL,
+                category_id: int | None, entries: list[tuple[str, int]]) -> None:
+    """Freeze each matching Add-on on the appointment and fold it into the totals; keep the rest as Unresolved."""
+    quantities = {normalize_alias(label): quantity for label, quantity in entries}
+    resolution = resolver.resolve(
+        BUSINESS_ID, category_id, appointment.member_id, [label for label, _ in entries],
+        at=appointment.appointment_date,
+    )
+    for line in resolution.lines:
+        addon = db.get(AddonSQL, line.addon_id)
+        quantity = quantities.get(normalize_alias(addon.jotform_alias), 1) if addon.has_quantity else 1
+        if quantity != line.quantity:
+            line = with_quantity(line, quantity)
+        db.add(AppointmentAddonSQL(
+            appointment_id=appointment.id, addon_id=line.addon_id, addon_price_id=line.addon_price_id,
+            quantity=line.quantity, unit_price=line.unit_price, unit_duration=line.unit_duration,
+            unit_commission_percent=line.unit_commission_percent,
+            unit_commission_amount=line.unit_commission_amount,
+            price_total=line.price_total, commission_total=line.commission_total,
+            raw_label=addon.jotform_alias,
+        ))
+        appointment.price_at_booking += line.price_total
+        appointment.remaining_amount += line.price_total
+        appointment.appointment_duration += line.duration_total
+        if line.commission_total is not None:
+            appointment.commision_amount_at_booking = (appointment.commision_amount_at_booking or 0) + line.commission_total
+    for label in resolution.unresolved_labels:
+        db.add(UnresolvedAddonSQL(appointment_id=appointment.id, raw_label=label))
+
 def main(path: str):
     df = pd.read_excel(path)
 
@@ -59,6 +120,12 @@ def main(path: str):
             p.jotform_alias.strip(): p
             for p in db.exec(select(PackageSQL).where(PackageSQL.business_id == BUSINESS_ID)).all()
         }
+
+        resolver = AddonBookingResolver(
+            SQLModelAddonRepositoryAdapter(db),
+            SQLModelAddonPriceRepositoryAdapter(db),
+            SQLModelAddonCommissionRepositoryAdapter(db),
+        )
 
         skipped = []
         imported = 0
@@ -86,6 +153,14 @@ def main(path: str):
 
             price_row = get_price_at_date(db, package.id, appt_date)
 
+            price = float(row["Price"])
+            deposit = float(row["depositAmount"])
+            if photographer_name in PAID_ON_BALANCE:
+                commission = price - deposit  # Pinhas and Carolina keep the whole balance
+            else:
+                commission = float(row["photographerShare"])  # photographer share is the commission
+            # the owner's income (price - commission, deposit included) is derived, never stored
+
 
             sql_obj = AppointmentSQL(
                 business_id=BUSINESS_ID,
@@ -100,11 +175,11 @@ def main(path: str):
                 client_phone=str(row["phone"]),
                 client_email=str(row["email"]),
 
-                price_at_booking=float(row["Price"]),
-                deposit_amount=float(row["depositAmount"]),
-                remaining_amount=float(row["Price"]) - float(row["depositAmount"]),
+                price_at_booking=price,
+                deposit_amount=deposit,
+                remaining_amount=price - deposit,
                 commission_percent_at_booking=None,
-                commision_amount_at_booking=float(row["businessOwnerShare"]),  # flat amount, per your earlier note
+                commision_amount_at_booking=commission,  # flat amount
 
                 appointment_date=appt_date,
                 appointment_location=None,
@@ -118,13 +193,9 @@ def main(path: str):
                 updated_at=datetime.now(),
             )
             db.add(sql_obj)
-            # the sheet's add-ons are free text: keep each as an Unresolved Add-on for staff to resolve
-            raw_addons = row["Add-ons"]
-            if raw_addons not in (None, "None") and str(raw_addons).strip() not in ("", "nan"):
-                db.flush()
-                for label in str(raw_addons).splitlines():
-                    if label.strip():
-                        db.add(UnresolvedAddonSQL(appointment_id=sql_obj.id, raw_label=label.strip()))
+            # the sheet's Add-ons column: "name|price|share|quantity|flag" entries joined by ";;"
+            db.flush()
+            book_addons(db, resolver, sql_obj, package.category_id, parse_addon_entries(row["Add-ons"]))
             imported += 1
 
         db.commit()

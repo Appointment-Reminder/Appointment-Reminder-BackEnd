@@ -81,3 +81,5 @@ docker-compose.override.yml
 
 # Local data export
 /scripts/appointments.xlsx
+/scripts/crmAddOns.json
+/scripts/crmAppointment.json
