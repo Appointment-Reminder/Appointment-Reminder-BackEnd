@@ -1,13 +1,13 @@
 
 from datetime import timedelta, datetime
 from fastapi.security import OAuth2PasswordBearer
+from passlib.exc import InvalidTokenError
 
 from app.domain.core.config import config
 from app.domain.user.errors.user_errors import UserError
 from app.domain.user.models.user import User
 from app.domain.user.port.user_repository_port import UserRepositoryPort
-
-from jose import jwt, JWTError
+import jwt
 
 from app.domain.user.service.security import hash_password, verify_password
 
@@ -55,5 +55,5 @@ def decode_token(token: str) -> tuple[str, int]:
         if email is None or user_id is None:
             raise UserError()
         return email, user_id
-    except JWTError:
+    except InvalidTokenError:
         raise UserError()

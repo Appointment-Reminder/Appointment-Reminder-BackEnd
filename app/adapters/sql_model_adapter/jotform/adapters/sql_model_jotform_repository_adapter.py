@@ -2,7 +2,6 @@ from typing import Optional, List
 
 from sqlalchemy import delete
 from sqlmodel import select, Session
-from urllib3.util import url
 
 from app.domain.Jotform.models.jotform_form_model import JotformForm as JotformFormEntity, \
     JotformCredential as JotformCredentialEntity, JotformFormAssignment

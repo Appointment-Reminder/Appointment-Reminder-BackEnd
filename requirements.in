@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+alembic
+psycopg[binary]
+pydantic-settings
+python-dotenv
+dishka
+httpx
+email-validator
+python-multipart
+passlib
+bcrypt<4.1
+PyJWT
+tzdata
