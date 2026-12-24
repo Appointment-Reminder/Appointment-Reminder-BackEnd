@@ -28,6 +28,8 @@ email-validator==2.4.0
     # via -r requirements.in
 fastapi==0.168.0
     # via -r requirements.in
+greenlet==3.5.6
+    # via sqlalchemy
 h11==0.16.0
     # via
     #   httpcore
@@ -75,11 +77,11 @@ python-multipart==0.0.34
     # via -r requirements.in
 pyyaml==6.0.4
     # via uvicorn
-sqlalchemy==2.1.10
+sqlalchemy==2.0.59
     # via
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.50
+sqlmodel==0.0.27
     # via -r requirements.in
 starlette==1.10.0
     # via fastapi
@@ -93,7 +95,6 @@ typing-extensions==4.16.0
     #   pydantic-core
     #   pydantic-settings
     #   sqlalchemy
-    #   sqlmodel
     #   typing-inspection
 typing-inspection==0.4.5
     # via
