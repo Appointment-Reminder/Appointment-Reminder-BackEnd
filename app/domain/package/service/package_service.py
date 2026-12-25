@@ -1,9 +1,11 @@
+from dataclasses import replace
 from datetime import datetime
 from typing import List, Optional
 
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.member_commission import MemberCommission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.package.errors.package_errors import PackageError, PackagePriceDateTaken, PackagePriceInUse
 from app.domain.package.models.package_category_model import PackageCategory
 from app.domain.package.models.package_price import PackagePrice
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
@@ -131,17 +133,30 @@ class PackageService:
         )
         return self.price_repo.create(package_price=packagePrice)
 
-    def update_price(self, data: PackagePrice, current_user: User) -> PackagePrice:
-        package = self.packages_guard.ensure_package_exist(data.package_id)
+    def correct_price(self, price_id: int, total_price: int, deposit_amount: int, remaining_amount: int,
+                      effective_from: datetime, current_user: User) -> PackagePrice:
+        """Fix a price version in place (Price Correction). Appointments booked on it follow the fix."""
+        stored = self.packages_guard.ensure_package_price_exist(price_id)
+        package = self.packages_guard.ensure_package_exist(stored.package_id)
         self.business_guard.ensure_admin_or_owner(package.business_id, current_user.id)
-        package_price = self.packages_guard.ensure_package_price_exist(data.id)
-        return self.price_repo.update(data)
+
+        if min(total_price, deposit_amount, remaining_amount) < 0 or deposit_amount + remaining_amount != total_price:
+            raise PackageError()
+        if any(p.id != price_id and p.effective_from == effective_from
+               for p in self.price_repo.get_price_history(stored.package_id)):
+            raise PackagePriceDateTaken()
+
+        corrected = replace(stored, total_price=total_price, deposit_amount=deposit_amount,
+                            remaining_amount=remaining_amount, effective_from=effective_from)
+        return self.price_repo.update(corrected, price_id)
 
     def delete_price(self, price_id: int, current_user: User) -> bool:
         package_price = self.packages_guard.ensure_package_price_exist(price_id)
         package = self.packages_guard.ensure_package_exist(package_price.package_id)
         self.business_guard.ensure_exists(package.business_id)
         self.business_guard.ensure_admin_or_owner(package.business_id, current_user.id)
+        if self.price_repo.is_used_by_appointment(price_id):
+            raise PackagePriceInUse()
 
         self.price_repo.delete(price_id)
         return True

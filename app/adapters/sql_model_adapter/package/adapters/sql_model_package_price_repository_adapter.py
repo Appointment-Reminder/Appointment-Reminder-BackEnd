@@ -7,6 +7,7 @@ from sqlmodel import select
 from app.domain.package.models.package_price import PackagePrice as PackagePriceEntity
 
 from app.adapters.sql_model_adapter.package.models.package_price import PackagePrice as PackagePriceSQL, _to_domain as package_price_to_domain, _apply_sql as package_price_apply_sql
+from app.adapters.sql_model_adapter.appointment.models.appointment import Appointment as AppointmentSQL
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
 
 
@@ -49,6 +50,11 @@ class SQLModelPackagePriceRepositoryAdapter(PackagePriceRepositoryPort):
         self.db.delete(package_price)
         self.db.commit()
         return True
+
+    def is_used_by_appointment(self, package_price_id: int) -> bool:
+        return self.db.exec(
+            select(AppointmentSQL.id).where(AppointmentSQL.package_price_id == package_price_id).limit(1)
+        ).first() is not None
 
     def get_price_at_date(self, package_id: int, date: datetime) -> PackagePriceEntity:
         query = select(PackagePriceSQL)

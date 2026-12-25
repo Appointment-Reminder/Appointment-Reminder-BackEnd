@@ -16,6 +16,10 @@ _Avoid_: Type, group
 The label a Jotform answer uses to refer to a Package or Add-on, matched against the submission to identify it.
 _Avoid_: Slug, code
 
+**Price Correction**:
+Fixing a mistake in an existing Package price version in place (amounts or effective date), instead of adding a new dated version. Appointments booked on that version follow the fix, since they reference it rather than freezing a copy. A version no appointment uses can also be deleted.
+_Avoid_: Price update (ambiguous with adding a new version)
+
 **Add-on**:
 An optional extra service booked alongside a Package. It is owned by a business, may be restricted to one Package Category, has an Alias and a price, and may or may not carry a duration and a quantity (see Add-on Type).
 _Avoid_: Extra, adds_ons, upgrade

@@ -4,6 +4,7 @@ from starlette.responses import JSONResponse
 
 from app.domain.business.errors.business_errors import BusinessError
 from app.domain.core.errors.errors import DomainError
+from app.domain.package.errors.package_errors import PackagePriceConflict
 from app.domain.user.errors.user_errors import UserError
 
 
@@ -15,6 +16,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=400,
             content={"detail": str(exc)},
+        )
+
+    @app.exception_handler(PackagePriceConflict)
+    async def handle_package_price_conflict(
+            request: Request,
+            exc: PackagePriceConflict):
+        return JSONResponse(
+            status_code=409,
+            content={"detail": str(exc) or exc.__class__.__name__},
         )
 
     @app.exception_handler(UserError)

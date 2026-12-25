@@ -20,8 +20,6 @@ class PackagePriceRead(BaseModel):
 
 
 class PackagePriceUpdate(BaseModel):
-    id: int
-    package_id: int
     total_price: int
     deposit_amount: int
     remaining_amount: int

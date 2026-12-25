@@ -11,7 +11,7 @@ from app.api.models.business_model import BusinessRead, BusinessCreate, Business
 from app.api.models.package.package_category_model import PackageCategoryRead, PackageCategoryCreate, \
     PackageCategoryUpdate
 from app.api.models.package.package_model import PackageRead, PackageCreate, PackageUpdate
-from app.api.models.package.package_price_model import PackagePriceCreate, PackagePriceRead
+from app.api.models.package.package_price_model import PackagePriceCreate, PackagePriceRead, PackagePriceUpdate
 from app.domain.business.service.business_service import BusinessService
 from app.domain.package.service.package_service import PackageService
 from app.domain.user.models.user import User
@@ -163,6 +163,27 @@ def create_price(
     """Create a new package for business and package, owner and admin only"""
     return service.create_price(data=price, current_user=current_user)
 
+
+
+@business_router.put("/packages/prices/{price_id}", status_code=200, response_model=PackagePriceRead, tags=["business - package - price"])
+def correct_price(
+        price_id: int,
+        data: PackagePriceUpdate,
+        service: FromDishka[PackageService],
+        current_user: FromDishka[User]
+):
+    """Fix a package price in place instead of adding a new dated one, owner and admin only. 409 if another version has that date."""
+    return service.correct_price(price_id=price_id, current_user=current_user, **data.model_dump())
+
+
+@business_router.delete("/packages/prices/{price_id}", status_code=204, tags=["business - package - price"])
+def delete_price(
+        price_id: int,
+        service: FromDishka[PackageService],
+        current_user: FromDishka[User]
+):
+    """Delete a package price no appointment uses, owner and admin only. 409 if an appointment is booked on it."""
+    service.delete_price(price_id=price_id, current_user=current_user)
 
 
 @business_router.get("/packages/{package_id}/prices", status_code=200, response_model=List[PackagePriceRead], tags=["business - package - price"])
