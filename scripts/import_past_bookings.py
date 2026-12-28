@@ -83,12 +83,14 @@ def photographer(value: str) -> tuple[str, int]:
 
 
 def read_names(path: Path | None) -> dict:
-    """{"packages": {sheet name: id}, "addons": {sheet name: id}}, for names that are not the Alias."""
+    """{"packages": {sheet name: id}, "addons": {sheet name: id}, "row_packages": {sheet ID: Package id}}."""
     if path is None:
         return {}
     names = json.loads(path.read_text(encoding="utf-8-sig"))
-    if not set(names) <= {"packages", "addons"}:
-        raise SystemExit(f"{path.name}: only \"packages\" and \"addons\" are expected")
+    if not set(names) <= {"packages", "addons", "row_packages"}:
+        raise SystemExit(f"{path.name}: only \"packages\", \"addons\" and \"row_packages\" are expected")
+    if "row_packages" in names:  # JSON keys are text
+        names["row_packages"] = {int(sheet_id): i for sheet_id, i in names["row_packages"].items()}
     return names
 
 

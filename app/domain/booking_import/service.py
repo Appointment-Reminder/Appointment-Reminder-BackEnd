@@ -106,6 +106,7 @@ class _Catalogue:
     owners: set
     packages: Dict[str, List[Package]]
     addons: Dict[str, Addon]  # the sheet names linked by hand; others are matched on their Alias
+    row_packages: Dict[Any, Package]  # by sheet ID, for a row whose name stands for another Package
 
 
 class BookingImportService:
@@ -132,7 +133,8 @@ class BookingImportService:
     def import_rows(self, business_id: int, photographers: Dict[str, int], rows: List[SheetRow],
                     commit: bool = False, unassigned: Collection[str] = (),
                     packages: Optional[Dict[str, int]] = None,
-                    addons: Optional[Dict[str, int]] = None) -> ImportReport:
+                    addons: Optional[Dict[str, int]] = None,
+                    row_packages: Optional[Dict[int, int]] = None) -> ImportReport:
         """Create one appointment per row. Nothing is saved unless `commit` is True.
 
         A row matching an existing appointment only fills in that appointment's missing contact details, so the
@@ -140,9 +142,14 @@ class BookingImportService:
         A row that cannot be placed is reported and does not stop the others.
 
         Rows of an `unassigned` photographer are kept as `needs_assignment`, with no member and no Commission.
-        `packages` and `addons` link a sheet name to an id when it differs from the catalogue's Alias.
+        `packages` and `addons` link a sheet name to an id when it differs from the catalogue's Alias;
+        `row_packages` links one row, by its sheet ID, to a Package.
         """
-        catalogue = self._catalogue(business_id, photographers, unassigned, packages or {}, addons or {})
+        catalogue = self._catalogue(business_id, photographers, unassigned, packages or {}, addons or {},
+                                    row_packages or {})
+        missing_rows = set(row_packages or {}) - {row.sheet_id for row in rows}
+        if missing_rows:
+            raise ImportSetupError(f"no row with sheet ID: {', '.join(map(str, sorted(missing_rows)))}")
         matches = self._match(rows, self.appointment_repo.find_by_business(business_id))
         report = ImportReport(committed=commit)
         for index, row in enumerate(rows):
@@ -201,7 +208,8 @@ class BookingImportService:
         report.filled += 1
 
     def _catalogue(self, business_id: int, photographers: Dict[str, int], unassigned: Collection[str],
-                   package_ids: Dict[str, int], addon_ids: Dict[str, int]) -> _Catalogue:
+                   package_ids: Dict[str, int], addon_ids: Dict[str, int],
+                   row_package_ids: Dict[int, int]) -> _Catalogue:
         members = {m.id: m for m in self.business_member_repo.get_by_business_id(business_id)}
         unknown = [f"{name}={member_id}" for name, member_id in photographers.items() if member_id not in members]
         if unknown:
@@ -217,9 +225,11 @@ class BookingImportService:
         for package in self.package_repo.get_packages_by_business_id(business_id, is_active=False):
             packages.setdefault(_name_key(package.jotform_alias or ""), []).append(package)
             by_id[package.id] = package
+        links = [*package_ids.items(), *((f"row {sheet_id}", i) for sheet_id, i in row_package_ids.items())]
+        unknown = [f"{name}={package_id}" for name, package_id in links if package_id not in by_id]
+        if unknown:
+            raise ImportSetupError(f"not Packages of business {business_id}: {', '.join(unknown)}")
         for name, package_id in package_ids.items():
-            if package_id not in by_id:
-                raise ImportSetupError(f"not a Package of business {business_id}: {name}={package_id}")
             packages[_name_key(name)] = [by_id[package_id]]
 
         addons: Dict[str, Addon] = {}
@@ -231,6 +241,7 @@ class BookingImportService:
 
         return _Catalogue(
             photographers=assigned, unassigned=no_member, addons=addons,
+            row_packages={sheet_id: by_id[i] for sheet_id, i in row_package_ids.items()},
             owners={m.id for m in members.values() if m.role == MemberRole.OWNER},
             packages=packages)
 
@@ -242,7 +253,8 @@ class BookingImportService:
         member_id = catalogue.photographers.get(photographer)
         if member_id is None and photographer not in catalogue.unassigned:
             raise RowRejected(f"unknown photographer: {row.photographer!r}")
-        matches = catalogue.packages.get(_name_key(row.package), [])
+        linked = catalogue.row_packages.get(row.sheet_id)
+        matches = [linked] if linked else catalogue.packages.get(_name_key(row.package), [])
         if len(matches) != 1:
             raise RowRejected(f"{'ambiguous' if matches else 'unknown'} Package: {row.package!r}")
         package = matches[0]

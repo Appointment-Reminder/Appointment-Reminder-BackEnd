@@ -28,6 +28,9 @@ Sheet names that differ from the catalogue's Aliases are linked by id, in a JSON
 {"packages": {"DISNEYLAND - 1 HR": 7}, "addons": {"Privacy Opt Out Casual": 7}}
 ```
 
+Where one sheet name stands for two Packages (a Personal Branding row written like a Tourist one), link that row
+alone by its sheet ID: `"row_packages": {"341": 13}`.
+
 The ids belong to one database: check them (`SELECT id, name FROM package;`, `SELECT id, name FROM addon;`) on the
 one you are about to use. Spacing and capitals in the names do not matter.
 

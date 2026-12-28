@@ -60,3 +60,24 @@ def test_a_listed_id_outside_the_business_stops_the_run(run_with, saved, option)
         run_with(row(), **{option: {"Anything": 999999}})
 
     assert saved() == []
+
+
+def test_one_row_can_be_linked_to_another_package_than_its_name(run_with, saved, world, package):
+    branding = world.package("Branding 30", price=250, deposit=60)
+
+    report = run_with(
+        row(sheet_id=341), row(sheet_id=2, client_email="b@x.com", client_first_name="Bea"),
+        row_packages={341: branding.id})
+
+    assert report.rejected == []
+    assert sorted((a.client_first_name, a.package_id) for a in saved()) == [("Ada", branding.id), ("Bea", package.id)]
+
+
+@pytest.mark.parametrize("row_packages", [{1: 999999}, {999999: None}])
+def test_a_row_link_to_an_unknown_package_or_row_stops_the_run(run_with, saved, package, row_packages):
+    row_packages = {sheet_id: target or package.id for sheet_id, target in row_packages.items()}
+
+    with pytest.raises(ImportSetupError):
+        run_with(row(), row_packages=row_packages)
+
+    assert saved() == []
