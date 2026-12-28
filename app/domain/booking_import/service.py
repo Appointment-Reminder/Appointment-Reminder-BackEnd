@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
@@ -22,10 +23,22 @@ from app.domain.package.port.package_price_repository_port import PackagePriceRe
 from app.domain.package.port.package_repository_port import PackageRepositoryPort
 
 _PLACEHOLDER_ADDONS = {"none", "to decide later"}
+_SAME_BOOKING_DAYS = 3
+_CONTACT_FIELDS = ("client_first_name", "client_last_name", "client_email", "client_phone")
 
 
 def _name_key(name: str) -> str:
     return " ".join(normalize_alias(name).casefold().split())
+
+
+def _person_key(first: Any, last: Any) -> str:
+    """The client's name without case, accents or extra spaces."""
+    decomposed = unicodedata.normalize("NFKD", f"{first or ''} {last or ''}")
+    return _name_key("".join(c for c in decomposed if not unicodedata.combining(c)))
+
+
+def _email_key(email: Any) -> str:
+    return str(email or "").strip().casefold()
 
 
 def _money(value: float) -> float:
@@ -118,12 +131,17 @@ class BookingImportService:
                     commit: bool = False) -> ImportReport:
         """Create one appointment per row. Nothing is saved unless `commit` is True.
 
-        `photographers` maps the photographer names of the sheet to business member ids. A row that cannot be
-        placed is reported and does not stop the others.
+        A row matching an existing appointment only fills in that appointment's missing contact details, so the
+        run can be repeated. `photographers` maps the photographer names of the sheet to business member ids.
+        A row that cannot be placed is reported and does not stop the others.
         """
         catalogue = self._catalogue(business_id, photographers)
+        matches = self._match(rows, self.appointment_repo.find_by_business(business_id))
         report = ImportReport(committed=commit)
-        for row in rows:
+        for index, row in enumerate(rows):
+            if index in matches:
+                self._fill_in(matches[index], row, report)
+                continue
             try:
                 appointment = self._appointment(business_id, row, catalogue)
                 if commit:
@@ -132,6 +150,48 @@ class BookingImportService:
             except RowRejected as error:
                 report.rejected.append(Rejection(row.sheet_id, str(error)))
         return report
+
+    @staticmethod
+    def _match(rows: List[SheetRow], appointments: List[Appointment]) -> Dict[int, Appointment]:
+        """Row index -> the existing appointment it is: same client email or name, shoot date within 3 days.
+
+        An appointment takes at most one row, the closest first, so a returning client keeps separate bookings.
+        """
+        candidates = []
+        for index, row in enumerate(rows):
+            if not isinstance(row.appointment_date, datetime):
+                continue
+            shoot = wall_clock(row.appointment_date)
+            email, name = _email_key(row.client_email), _person_key(row.client_first_name, row.client_last_name)
+            for appointment in appointments:
+                same_email = email and email == _email_key(appointment.client_email)
+                same_name = name and name == _person_key(appointment.client_first_name, appointment.client_last_name)
+                if not (same_email or same_name):
+                    continue
+                booked = wall_clock(appointment.appointment_date)
+                if abs((booked.date() - shoot.date()).days) <= _SAME_BOOKING_DAYS:
+                    candidates.append((abs(booked - shoot), index, appointment.id, appointment))
+
+        matches: Dict[int, Appointment] = {}
+        taken = set()
+        for _, index, appointment_id, appointment in sorted(candidates, key=lambda c: c[:3]):
+            if index not in matches and appointment_id not in taken:
+                matches[index] = appointment
+                taken.add(appointment_id)
+        return matches
+
+    def _fill_in(self, appointment: Appointment, row: SheetRow, report: ImportReport) -> None:
+        missing = {}
+        for name in _CONTACT_FIELDS:
+            value = _text(getattr(row, name))
+            if value and not str(getattr(appointment, name) or "").strip():
+                missing[name] = value
+        if not missing:
+            report.skipped += 1
+            return
+        if report.committed:
+            self.appointment_repo.update(replace(appointment, **missing), appointment.id)
+        report.filled += 1
 
     def _catalogue(self, business_id: int, photographers: Dict[str, int]) -> _Catalogue:
         members = {m.id: m for m in self.business_member_repo.get_by_business_id(business_id)}
