@@ -3,6 +3,7 @@ from sqlmodel import Session
 
 from app.adapters.sql_model_adapter.appointment.adapters.sql_model_appointment_repository_adapter import \
     SQLModelAppointmentRepositoryAdapter
+from app.domain.addon.port.addon_commission_repository_port import AddonCommissionRepositoryPort
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.guard.appointment_guard import AppointmentGuard
@@ -11,6 +12,8 @@ from app.domain.appointment.service.appointment_corrector import AppointmentCorr
 from app.domain.appointment.service.appointment_service import AppointmentService
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
+from app.domain.package.port.package_repository_port import PackageRepositoryPort
 
 
 class AppointmentProvider(Provider):
@@ -29,8 +32,17 @@ class AppointmentProvider(Provider):
             business_member_repo=business_member_repo)
 
     @provide
-    def get_appointment_corrector(self) -> AppointmentCorrector:
-        return AppointmentCorrector()
+    def get_appointment_corrector(self,
+                                  package_repo: PackageRepositoryPort,
+                                  package_price_repo: PackagePriceRepositoryPort,
+                                  business_member_repo: BusinessMemberRepositoryPort,
+                                  addon_commission_repo: AddonCommissionRepositoryPort) -> AppointmentCorrector:
+        return AppointmentCorrector(
+            package_repo=package_repo,
+            package_price_repo=package_price_repo,
+            member_repo=business_member_repo,
+            addon_commission_repo=addon_commission_repo,
+        )
 
     @provide
     def get_appointment_service(self,

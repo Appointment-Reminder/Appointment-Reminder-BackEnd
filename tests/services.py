@@ -53,7 +53,11 @@ def appointment_service(db):
         business_guard=business_guard(db),
         appointment_addon_repo=SQLModelAppointmentAddonRepositoryAdapter(db),
         appointment_addon_service=appointment_addon_service(db),
-        appointment_corrector=AppointmentCorrector())
+        appointment_corrector=AppointmentCorrector(
+            package_repo=SQLModelPackageRepositoryAdapter(db),
+            package_price_repo=SQLModelPackagePriceRepositoryAdapter(db),
+            member_repo=SQLModelBusinessMemberRepositoryAdapter(db),
+            addon_commission_repo=SQLModelAddonCommissionRepositoryAdapter(db)))
 
 
 def webhook_service(db, jotform_service):

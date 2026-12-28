@@ -62,9 +62,14 @@ def add_line(db_session, world):
 
 
 @pytest.fixture
-def booked(world):
-    """A completed booking: Package 200 (deposit 50), commission 80 for the photographer."""
+def gold(world):
     package = world.package("Gold", price=200, deposit=50, duration=60)
     world.commission(world.photographer, package, 80)
-    return world.booking(package, status="completed", commision_amount_at_booking=80,
+    return package
+
+
+@pytest.fixture
+def booked(world, gold):
+    """A completed booking: Package 200 (deposit 50), commission 80 for the photographer."""
+    return world.booking(gold, status="completed", commision_amount_at_booking=80,
                          commission_percent_at_booking=40, created_at=datetime(2026, 3, 1))
