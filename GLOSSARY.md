@@ -44,8 +44,16 @@ _Avoid_: Cut, fee
 Fixing a mistake in an existing Commission version in place, instead of adding a new dated version. It only affects bookings made afterwards: Appointment Add-ons keep the commission frozen when they were booked.
 _Avoid_: Commission update (ambiguous with adding a new version)
 
+**Appointment Correction**:
+The owner or an admin fixing a mistake on one appointment (Package, price, deposit, commission, Add-ons or assigned member), whatever its status. Changing the Package or member recalculates amounts from the rates in effect when it was booked, unless an amount is typed in.
+_Avoid_: Price Correction (that fixes a Package price version, and every appointment using it follows)
+
 **Unresolved Add-on**:
 An Add-on label from a Jotform submission that matched no Add-on Alias. It is kept on the appointment and flagged for manual resolution without blocking the Package booking.
+
+**Submission**:
+One filled-in Jotform form, as listed in the Jotform inbox. It describes one booking.
+_Avoid_: Response, entry, inbox item
 
 **Income**:
 What an appointment brings in, split into three categories: Deposit Income, Shooting Income and Add-on Income. Payments are not tracked: income is derived from the appointment's amounts and status. Each category is itself split into an Owner Share and a Photographer Share.
