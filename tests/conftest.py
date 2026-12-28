@@ -1,7 +1,7 @@
 # tests/conftest.py
 import pytest
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import DateTime, create_engine, text
 from sqlmodel import SQLModel, Session
 
 from tests.world import World
@@ -60,3 +60,14 @@ def db_session(engine):
 @pytest.fixture
 def world(db_session):
     return World(db_session)
+
+
+@pytest.fixture
+def hosted_timestamps(db_session):
+    """Give the date columns the type the migrated database has (`timestamptz`), until the test rolls back."""
+    db_session.execute(text("SET LOCAL TIME ZONE 'UTC'"))
+    for table in SQLModel.metadata.sorted_tables:
+        for column in table.columns:
+            if isinstance(column.type, DateTime):
+                db_session.execute(text(
+                    f'ALTER TABLE "{table.name}" ALTER COLUMN "{column.name}" TYPE timestamptz'))

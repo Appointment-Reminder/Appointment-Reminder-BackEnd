@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.domain.addon.models.addon import Addon
 from app.domain.addon.models.addon_alias import normalize_alias
 from app.domain.addon.models.appointment_addon import AppointmentAddon
+from app.domain.addon.models.effective import in_effect_or_earliest
 from app.domain.addon.port.addon_price_repository_port import AddonPriceRepositoryPort
 from app.domain.addon.port.addon_repository_port import AddonRepositoryPort
 from app.domain.addon.service.appointment_totals import fold_in_addon
@@ -15,6 +16,7 @@ from app.domain.booking_import.errors import ImportSetupError, RowRejected
 from app.domain.booking_import.models import ImportReport, Rejection, SheetRow
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.core.paris_time import wall_clock
 from app.domain.package.models.package import Package
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
 from app.domain.package.port.package_repository_port import PackageRepositoryPort
@@ -44,7 +46,7 @@ def _date(value: Any, label: str) -> datetime:
     # the Jotform export writes 1900 or 1970 where it has no date
     if not isinstance(value, datetime) or value.year < 2000:
         raise RowRejected(f"invalid {label}: {value!r}")
-    return value.replace(tzinfo=None)
+    return wall_clock(value)
 
 
 def _text(value: Any) -> Optional[str]:
@@ -54,14 +56,6 @@ def _text(value: Any) -> Optional[str]:
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     return str(value).strip() or None
-
-
-def _at_or_earliest(versions: list, at: datetime):
-    """The version in effect at `at`, else the earliest one; None without any."""
-    started = [v for v in versions if v.effective_from <= at]
-    if started:
-        return max(started, key=lambda v: v.effective_from)
-    return min(versions, key=lambda v: v.effective_from, default=None)
 
 
 @dataclass
@@ -164,7 +158,7 @@ class BookingImportService:
         if len(matches) != 1:
             raise RowRejected(f"{'ambiguous' if matches else 'unknown'} Package: {row.package!r}")
         package = matches[0]
-        version = _at_or_earliest(self.package_price_repo.get_price_history(package.id), submitted)
+        version = in_effect_or_earliest(self.package_price_repo.get_price_history(package.id), submitted)
         if version is None:
             raise RowRejected(f"Package {row.package!r} has no price version")
 
@@ -203,7 +197,7 @@ class BookingImportService:
         lines: Dict[int, AppointmentAddon] = {}
         for entry in _paid_addons(cell):
             addon = self._addon(business_id, entry.name)
-            version = _at_or_earliest(self.addon_price_repo.get_history(addon.id), submitted)
+            version = in_effect_or_earliest(self.addon_price_repo.get_history(addon.id), submitted)
             if version is None:
                 raise RowRejected(f"Add-on {entry.name!r} has no price version")
 
