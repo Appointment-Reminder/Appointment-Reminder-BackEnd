@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlmodel import SQLModel, Session
 
+from tests.world import World
+
 from app.adapters.sql_model_adapter import *  # noqa — registers all table models with SQLModel.metadata
 import os
 
@@ -54,3 +56,7 @@ def db_session(engine):
     session.close()
     transaction.rollback()
     connection.close()
+
+@pytest.fixture
+def world(db_session):
+    return World(db_session)
