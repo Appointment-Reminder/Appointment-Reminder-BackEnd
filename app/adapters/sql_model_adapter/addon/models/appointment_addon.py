@@ -63,6 +63,7 @@ def _to_domain(sql: AppointmentAddon) -> AppointmentAddonEntity:
 
 def _apply_sql(sql: AppointmentAddon, obj: AppointmentAddonEntity) -> None:
     sql.quantity = obj.quantity
+    sql.unit_price = obj.unit_price
     sql.unit_commission_percent = obj.unit_commission_percent
     sql.unit_commission_amount = obj.unit_commission_amount
     sql.price_total = obj.price_total

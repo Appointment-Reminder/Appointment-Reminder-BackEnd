@@ -4,6 +4,8 @@ from sqlmodel import Session
 from app.adapters.sql_model_adapter.appointment.adapters.sql_model_appointment_repository_adapter import \
     SQLModelAppointmentRepositoryAdapter
 from app.domain.addon.port.addon_commission_repository_port import AddonCommissionRepositoryPort
+from app.domain.addon.port.addon_price_repository_port import AddonPriceRepositoryPort
+from app.domain.addon.port.addon_repository_port import AddonRepositoryPort
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.guard.appointment_guard import AppointmentGuard
@@ -36,12 +38,16 @@ class AppointmentProvider(Provider):
                                   package_repo: PackageRepositoryPort,
                                   package_price_repo: PackagePriceRepositoryPort,
                                   business_member_repo: BusinessMemberRepositoryPort,
-                                  addon_commission_repo: AddonCommissionRepositoryPort) -> AppointmentCorrector:
+                                  addon_commission_repo: AddonCommissionRepositoryPort,
+                                  addon_repo: AddonRepositoryPort,
+                                  addon_price_repo: AddonPriceRepositoryPort) -> AppointmentCorrector:
         return AppointmentCorrector(
             package_repo=package_repo,
             package_price_repo=package_price_repo,
             member_repo=business_member_repo,
             addon_commission_repo=addon_commission_repo,
+            addon_repo=addon_repo,
+            addon_price_repo=addon_price_repo,
         )
 
     @provide

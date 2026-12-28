@@ -57,7 +57,9 @@ def appointment_service(db):
             package_repo=SQLModelPackageRepositoryAdapter(db),
             package_price_repo=SQLModelPackagePriceRepositoryAdapter(db),
             member_repo=SQLModelBusinessMemberRepositoryAdapter(db),
-            addon_commission_repo=SQLModelAddonCommissionRepositoryAdapter(db)))
+            addon_commission_repo=SQLModelAddonCommissionRepositoryAdapter(db),
+            addon_repo=SQLModelAddonRepositoryAdapter(db),
+            addon_price_repo=SQLModelAddonPriceRepositoryAdapter(db)))
 
 
 def webhook_service(db, jotform_service):

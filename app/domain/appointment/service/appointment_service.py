@@ -135,8 +135,9 @@ class AppointmentService:
             raise AppointmentError()
 
         lines = self.appointment_addon_repo.list_for_appointment(appointment_id)
-        updated = self.appointment_corrector.correct(appointment, lines, correction)
-        self.appointment_addon_repo.apply_changes(appointment, removed_ids=[], updated=updated, added=[])
+        changes = self.appointment_corrector.correct(appointment, lines, correction)
+        self.appointment_addon_repo.apply_changes(
+            appointment, removed_ids=changes.removed_ids, updated=changes.updated, added=changes.added)
         return self._with_addons([appointment])[0]
 
     def delete_single_appointment(self, appointment_id: int, current_user: User) :

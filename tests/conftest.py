@@ -51,7 +51,8 @@ def engine():
 def db_session(engine):
     connection = engine.connect()
     transaction = connection.begin()
-    session = Session(bind=connection)
+    # commits and rollbacks inside a test act on savepoints, never on the outer transaction
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     yield session
     session.close()
     transaction.rollback()
