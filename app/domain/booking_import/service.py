@@ -2,7 +2,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
+from app.domain.addon.models.addon import Addon
 from app.domain.addon.models.addon_alias import normalize_alias
+from app.domain.addon.models.appointment_addon import AppointmentAddon
+from app.domain.addon.port.addon_price_repository_port import AddonPriceRepositoryPort
+from app.domain.addon.port.addon_repository_port import AddonRepositoryPort
+from app.domain.addon.service.appointment_totals import fold_in_addon
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
@@ -60,6 +65,33 @@ def _at_or_earliest(versions: list, at: datetime):
 
 
 @dataclass
+class _Entry:
+    """One paid Add-on as written in the sheet's Add-ons cell."""
+    name: str
+    unit_price: float
+    unit_share: float
+    quantity: int
+
+
+def _paid_addons(cell: Any) -> List[_Entry]:
+    """`name|unit price|unit photographer share|quantity|flag` entries separated by `;;`, placeholders left out."""
+    entries = []
+    for raw in str(cell or "").split(";;"):
+        parts = raw.split("|")
+        name = normalize_alias(parts[0])
+        if not name or name.casefold() in _PLACEHOLDER_ADDONS:
+            continue
+        if len(parts) < 4:
+            raise RowRejected(f"unreadable Add-on entry: {raw!r}")
+        quantity = _amount(parts[3], "Add-on quantity")
+        if quantity < 1 or not quantity.is_integer():
+            raise RowRejected(f"invalid Add-on quantity: {parts[3]!r}")
+        entries.append(_Entry(name, _amount(parts[1], "Add-on price"), _amount(parts[2], "Add-on share"),
+                              int(quantity)))
+    return entries
+
+
+@dataclass
 class _Catalogue:
     """What the run looks rows up in."""
     photographers: Dict[str, int]
@@ -76,12 +108,16 @@ class BookingImportService:
         business_member_repo: BusinessMemberRepositoryPort,
         package_repo: PackageRepositoryPort,
         package_price_repo: PackagePriceRepositoryPort,
+        addon_repo: AddonRepositoryPort,
+        addon_price_repo: AddonPriceRepositoryPort,
         clock: Callable[[], datetime] = datetime.now,
     ):
         self.appointment_repo = appointment_repo
         self.business_member_repo = business_member_repo
         self.package_repo = package_repo
         self.package_price_repo = package_price_repo
+        self.addon_repo = addon_repo
+        self.addon_price_repo = addon_price_repo
         self.clock = clock
 
     def import_rows(self, business_id: int, photographers: Dict[str, int], rows: List[SheetRow],
@@ -97,7 +133,7 @@ class BookingImportService:
             try:
                 appointment = self._appointment(business_id, row, catalogue)
                 if commit:
-                    self.appointment_repo.create(appointment)
+                    self.appointment_repo.create_with_addons(appointment, appointment.addons)
                 report.created += 1
             except RowRejected as error:
                 report.rejected.append(Rejection(row.sheet_id, str(error)))
@@ -141,10 +177,10 @@ class BookingImportService:
             if _money(commission + owner_share) != _money(price):
                 raise RowRejected(f"shares do not add up to the price: {commission} + {owner_share} != {price}")
 
-        self._ensure_no_paid_addons(row)
-
+        is_owner = member_id in catalogue.owners
+        lines = self._addon_lines(business_id, row.addons, submitted, is_owner)
         now = self.clock()
-        return Appointment(
+        appointment = Appointment(
             id=None, business_id=business_id, member_id=member_id, form_id=None,
             package_id=package.id, package_price_id=version.id,
             client_first_name=_text(row.client_first_name) or "", client_last_name=_text(row.client_last_name) or "",
@@ -158,10 +194,37 @@ class BookingImportService:
             status=AppointmentStatus.COMPLETED if shoot < now else AppointmentStatus.PENDING,
             created_at=submitted, updated_at=now,
         )
+        for line in lines:
+            fold_in_addon(appointment, line)
+        appointment.addons = lines
+        return appointment
 
-    @staticmethod
-    def _ensure_no_paid_addons(row: SheetRow) -> None:
-        for entry in str(row.addons or "").split(";;"):
-            name = normalize_alias(entry.split("|")[0])
-            if name and name.casefold() not in _PLACEHOLDER_ADDONS:
-                raise RowRejected(f"paid Add-ons are not imported yet: {name!r}")
+    def _addon_lines(self, business_id: int, cell: Any, submitted: datetime, is_owner: bool) -> List[AppointmentAddon]:
+        lines: Dict[int, AppointmentAddon] = {}
+        for entry in _paid_addons(cell):
+            addon = self._addon(business_id, entry.name)
+            version = _at_or_earliest(self.addon_price_repo.get_history(addon.id), submitted)
+            if version is None:
+                raise RowRejected(f"Add-on {entry.name!r} has no price version")
+
+            share = 0.0 if is_owner else entry.unit_share
+            quantity = entry.quantity
+            listed = lines.get(addon.id)
+            if listed is not None:
+                if (listed.unit_price, listed.unit_commission_amount) != (entry.unit_price, share):
+                    raise RowRejected(f"Add-on {entry.name!r} is listed twice with different amounts")
+                quantity += listed.quantity
+            lines[addon.id] = AppointmentAddon(
+                addon_id=addon.id, addon_price_id=version.id, quantity=quantity, unit_price=entry.unit_price,
+                unit_duration=(addon.duration_minutes or 0) if addon.has_duration else 0,
+                unit_commission_percent=None, unit_commission_amount=share,
+                price_total=_money(entry.unit_price * quantity), commission_total=_money(share * quantity),
+                raw_label=entry.name)
+        return list(lines.values())
+
+    def _addon(self, business_id: int, name: str) -> Addon:
+        matches = self.addon_repo.find_by_alias(business_id, name)
+        matches = [a for a in matches if a.is_active] or matches
+        if len(matches) != 1:
+            raise RowRejected(f"{'ambiguous' if matches else 'unknown'} Add-on: {name!r}")
+        return matches[0]

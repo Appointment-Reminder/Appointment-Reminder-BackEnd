@@ -1,10 +1,14 @@
 from datetime import datetime
 from typing import List, Protocol, Optional
 
+from app.domain.addon.models.appointment_addon import AppointmentAddon
 from app.domain.appointment.models.appointment_model import Appointment
 
 
 class AppointmentRepositoryPort(Protocol):
+    def create_with_addons(self, appointment: Appointment, lines: List[AppointmentAddon]) -> Appointment:
+        """Save the appointment together with its Appointment Add-ons, all or nothing."""
+
     def create(self, appointment: Appointment) -> Appointment: ...
     def find_by_business(self, business_id: int, status: Optional[str] = None) -> Optional[Appointment]: ...
     def get_appointment_by_photographer(self, member_id: int, business_id: Optional[int] = None, status: Optional[str] = None) -> Optional[Appointment]: ...

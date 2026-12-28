@@ -28,6 +28,22 @@ class AppointmentAddon(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.now)
 
 
+def to_sql(line: AppointmentAddonEntity) -> AppointmentAddon:
+    return AppointmentAddon(
+        appointment_id=line.appointment_id,
+        addon_id=line.addon_id,
+        addon_price_id=line.addon_price_id,
+        quantity=line.quantity,
+        unit_price=line.unit_price,
+        unit_duration=line.unit_duration,
+        unit_commission_percent=line.unit_commission_percent,
+        unit_commission_amount=line.unit_commission_amount,
+        price_total=line.price_total,
+        commission_total=line.commission_total,
+        raw_label=line.raw_label,
+    )
+
+
 def _to_domain(sql: AppointmentAddon) -> AppointmentAddonEntity:
     return AppointmentAddonEntity(
         id=sql.id,
