@@ -86,3 +86,6 @@ docker-compose.override.yml
 
 # Database dumps
 *.sql
+
+# sheet name -> Package and Add-on ids of one database, for the past-bookings import
+/scripts/import_names.local.json

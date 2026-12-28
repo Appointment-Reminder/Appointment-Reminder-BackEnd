@@ -1,7 +1,7 @@
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional
 
 from app.domain.addon.models.addon import Addon
 from app.domain.addon.models.addon_alias import normalize_alias
@@ -102,8 +102,10 @@ def _paid_addons(cell: Any) -> List[_Entry]:
 class _Catalogue:
     """What the run looks rows up in."""
     photographers: Dict[str, int]
+    unassigned: set
     owners: set
     packages: Dict[str, List[Package]]
+    addons: Dict[str, Addon]  # the sheet names linked by hand; others are matched on their Alias
 
 
 class BookingImportService:
@@ -128,14 +130,19 @@ class BookingImportService:
         self.clock = clock
 
     def import_rows(self, business_id: int, photographers: Dict[str, int], rows: List[SheetRow],
-                    commit: bool = False) -> ImportReport:
+                    commit: bool = False, unassigned: Collection[str] = (),
+                    packages: Optional[Dict[str, int]] = None,
+                    addons: Optional[Dict[str, int]] = None) -> ImportReport:
         """Create one appointment per row. Nothing is saved unless `commit` is True.
 
         A row matching an existing appointment only fills in that appointment's missing contact details, so the
         run can be repeated. `photographers` maps the photographer names of the sheet to business member ids.
         A row that cannot be placed is reported and does not stop the others.
+
+        Rows of an `unassigned` photographer are kept as `needs_assignment`, with no member and no Commission.
+        `packages` and `addons` link a sheet name to an id when it differs from the catalogue's Alias.
         """
-        catalogue = self._catalogue(business_id, photographers)
+        catalogue = self._catalogue(business_id, photographers, unassigned, packages or {}, addons or {})
         matches = self._match(rows, self.appointment_repo.find_by_business(business_id))
         report = ImportReport(committed=commit)
         for index, row in enumerate(rows):
@@ -193,17 +200,37 @@ class BookingImportService:
             self.appointment_repo.update(replace(appointment, **missing), appointment.id)
         report.filled += 1
 
-    def _catalogue(self, business_id: int, photographers: Dict[str, int]) -> _Catalogue:
+    def _catalogue(self, business_id: int, photographers: Dict[str, int], unassigned: Collection[str],
+                   package_ids: Dict[str, int], addon_ids: Dict[str, int]) -> _Catalogue:
         members = {m.id: m for m in self.business_member_repo.get_by_business_id(business_id)}
         unknown = [f"{name}={member_id}" for name, member_id in photographers.items() if member_id not in members]
         if unknown:
             raise ImportSetupError(f"not members of business {business_id}: {', '.join(unknown)}")
 
+        assigned = {_name_key(name): member_id for name, member_id in photographers.items()}
+        no_member = {_name_key(name) for name in unassigned}
+        if no_member & set(assigned):
+            raise ImportSetupError(f"both assigned and unassigned: {', '.join(sorted(no_member & set(assigned)))}")
+
         packages: Dict[str, List[Package]] = {}
+        by_id: Dict[Optional[int], Package] = {}
         for package in self.package_repo.get_packages_by_business_id(business_id, is_active=False):
             packages.setdefault(_name_key(package.jotform_alias or ""), []).append(package)
+            by_id[package.id] = package
+        for name, package_id in package_ids.items():
+            if package_id not in by_id:
+                raise ImportSetupError(f"not a Package of business {business_id}: {name}={package_id}")
+            packages[_name_key(name)] = [by_id[package_id]]
+
+        addons: Dict[str, Addon] = {}
+        for name, addon_id in addon_ids.items():
+            addon = self.addon_repo.get_by_id(addon_id)
+            if addon is None or addon.business_id != business_id:
+                raise ImportSetupError(f"not an Add-on of business {business_id}: {name}={addon_id}")
+            addons[_name_key(name)] = addon
+
         return _Catalogue(
-            photographers={_name_key(name): member_id for name, member_id in photographers.items()},
+            photographers=assigned, unassigned=no_member, addons=addons,
             owners={m.id for m in members.values() if m.role == MemberRole.OWNER},
             packages=packages)
 
@@ -211,8 +238,9 @@ class BookingImportService:
         submitted = _date(row.submission_date, "submission date")
         shoot = _date(row.appointment_date, "appointment date")
 
-        member_id = catalogue.photographers.get(_name_key(row.photographer))
-        if member_id is None:
+        photographer = _name_key(row.photographer)
+        member_id = catalogue.photographers.get(photographer)
+        if member_id is None and photographer not in catalogue.unassigned:
             raise RowRejected(f"unknown photographer: {row.photographer!r}")
         matches = catalogue.packages.get(_name_key(row.package), [])
         if len(matches) != 1:
@@ -224,16 +252,20 @@ class BookingImportService:
 
         price = _amount(row.price, "price")
         deposit = _amount(row.deposit, "deposit")
-        commission = 0.0
-        if member_id not in catalogue.owners:
+        # nobody's share is known until a member is picked, by an Appointment Correction
+        commission = None if member_id is None else 0.0
+        if member_id is not None and member_id not in catalogue.owners:
             commission = _amount(row.photographer_share, "photographer share")
             owner_share = _amount(row.owner_share, "owner share")
             if _money(commission + owner_share) != _money(price):
                 raise RowRejected(f"shares do not add up to the price: {commission} + {owner_share} != {price}")
 
-        is_owner = member_id in catalogue.owners
-        lines = self._addon_lines(business_id, row.addons, submitted, is_owner)
+        lines = self._addon_lines(business_id, row.addons, submitted, member_id, catalogue)
         now = self.clock()
+        if member_id is None:
+            status = AppointmentStatus.NEEDS_ASSIGNMENT
+        else:
+            status = AppointmentStatus.COMPLETED if shoot < now else AppointmentStatus.PENDING
         appointment = Appointment(
             id=None, business_id=business_id, member_id=member_id, form_id=None,
             package_id=package.id, package_price_id=version.id,
@@ -245,7 +277,7 @@ class BookingImportService:
             appointment_date=shoot, appointment_location=None,
             appointment_duration=int(_amount(row.duration, "duration")),
             appointment_note=None, number_of_persons=None, privacy_opt_out=None,
-            status=AppointmentStatus.COMPLETED if shoot < now else AppointmentStatus.PENDING,
+            status=status,
             created_at=submitted, updated_at=now,
         )
         for line in lines:
@@ -253,15 +285,18 @@ class BookingImportService:
         appointment.addons = lines
         return appointment
 
-    def _addon_lines(self, business_id: int, cell: Any, submitted: datetime, is_owner: bool) -> List[AppointmentAddon]:
+    def _addon_lines(self, business_id: int, cell: Any, submitted: datetime, member_id: Optional[int],
+                     catalogue: _Catalogue) -> List[AppointmentAddon]:
         lines: Dict[int, AppointmentAddon] = {}
         for entry in _paid_addons(cell):
-            addon = self._addon(business_id, entry.name)
+            addon = catalogue.addons.get(_name_key(entry.name)) or self._addon(business_id, entry.name)
             version = in_effect_or_earliest(self.addon_price_repo.get_history(addon.id), submitted)
             if version is None:
                 raise RowRejected(f"Add-on {entry.name!r} has no price version")
 
-            share = 0.0 if is_owner else entry.unit_share
+            share = None
+            if member_id is not None:
+                share = 0.0 if member_id in catalogue.owners else entry.unit_share
             quantity = entry.quantity
             listed = lines.get(addon.id)
             if listed is not None:
@@ -272,7 +307,8 @@ class BookingImportService:
                 addon_id=addon.id, addon_price_id=version.id, quantity=quantity, unit_price=entry.unit_price,
                 unit_duration=(addon.duration_minutes or 0) if addon.has_duration else 0,
                 unit_commission_percent=None, unit_commission_amount=share,
-                price_total=_money(entry.unit_price * quantity), commission_total=_money(share * quantity),
+                price_total=_money(entry.unit_price * quantity),
+                commission_total=None if share is None else _money(share * quantity),
                 raw_label=entry.name)
         return list(lines.values())
 

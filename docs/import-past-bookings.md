@@ -9,11 +9,27 @@ The spreadsheet and database dumps hold client details, and dumps also hold the 
 
 ## Before you run it
 
-- Each Package name of the sheet (`Name` column) is the Jotform alias of exactly one Package, which has a price.
-- Each Add-on name of the sheet (`Add-ons` column) is the Alias of an Add-on, which has a price.
+- Each Package name of the sheet (`Name` column) is the Jotform alias of exactly one Package, which has a price,
+  or is linked to one in the names file.
+- Each Add-on name of the sheet (`Add-ons` column) is the Alias of an Add-on, which has a price, or is linked to one
+  in the names file.
 - Each photographer of the sheet is a member of the business. The business owner has the `owner` role: they earn
   no Commission.
+- The photographer is not reliable on Gabby Sy's and Jessica Malmenaide's rows: pass them as `--unassigned`. Their
+  bookings are saved as `needs_assignment`, with no member and no Commission, until an Appointment Correction picks
+  the photographer.
 - The sheet has a tab named `Submissions`, or the bookings are its first tab (else pass `--sheet-name`).
+
+## The names file
+
+Sheet names that differ from the catalogue's Aliases are linked by id, in a JSON file passed with `--names`:
+
+```json
+{"packages": {"DISNEYLAND - 1 HR": 7}, "addons": {"Privacy Opt Out Casual": 7}}
+```
+
+The ids belong to one database: check them (`SELECT id, name FROM package;`, `SELECT id, name FROM addon;`) on the
+one you are about to use. Spacing and capitals in the names do not matter.
 
 Find the business and member ids (`psql`, on the database you are about to use):
 
@@ -40,8 +56,8 @@ pg_restore -h localhost -U postgres --no-owner -d photo_app_rehearsal $HOME\phot
 $env:DB_NAME = "photo_app_rehearsal"   # wins over .env for this terminal
 alembic upgrade head
 python scripts/import_past_bookings.py --sheet $HOME\bookings.xlsx --business-id 7 `
-    --photographer "Gabby Sy=7" --photographer "Jessica Malmenaide=8" `
-    --photographer "Pinhas Cohen=9" --photographer "Carolina Evanno=10"
+    --photographer "Pinhas Cohen=9" --photographer "Carolina Evanno=10" `
+    --unassigned "Gabby Sy" --unassigned "Jessica Malmenaide" --names $HOME\names.json
 ```
 
 Read the rejected rows and fix the sheet or the app setup. Run again with `--commit`, check the appointments and
@@ -55,7 +71,7 @@ The database is not reachable from outside, so the script runs in a container ne
 
 ```sh
 # on your computer
-scp bookings.xlsx <pi>:import/bookings.xlsx
+scp bookings.xlsx names.json <pi>:import/
 
 # on the Pi, in the project folder
 git pull
@@ -67,8 +83,8 @@ docker compose up -d api
 
 docker compose run --rm -v "$PWD/scripts:/srv/scripts:ro" -v "$HOME/import:/import:ro" \
     api python scripts/import_past_bookings.py --sheet /import/bookings.xlsx --business-id 7 \
-    --photographer "Gabby Sy=7" --photographer "Jessica Malmenaide=8" \
-    --photographer "Pinhas Cohen=9" --photographer "Carolina Evanno=10"
+    --photographer "Pinhas Cohen=9" --photographer "Carolina Evanno=10" \
+    --unassigned "Gabby Sy" --unassigned "Jessica Malmenaide" --names /import/names.json
 ```
 
 Compare the preview with the rehearsal, then repeat the last command with `--commit`. Delete `~/import` and the

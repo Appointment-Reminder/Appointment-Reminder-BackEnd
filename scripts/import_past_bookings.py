@@ -4,9 +4,10 @@
 Dry run by default: nothing is saved without --commit.
 
     python scripts/import_past_bookings.py --sheet bookings.xlsx --business-id 7 \
-        --photographer "Gabby Sy=7" --photographer "Jessica Malmenaide=8" [--commit]
+        --photographer "Pinhas Cohen=9" --unassigned "Gabby Sy" [--names names.json] [--commit]
 """
 import argparse
+import json
 import sys
 import warnings
 from datetime import datetime
@@ -81,6 +82,16 @@ def photographer(value: str) -> tuple[str, int]:
     return name.strip(), int(member_id)
 
 
+def read_names(path: Path | None) -> dict:
+    """{"packages": {sheet name: id}, "addons": {sheet name: id}}, for names that are not the Alias."""
+    if path is None:
+        return {}
+    names = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not set(names) <= {"packages", "addons"}:
+        raise SystemExit(f"{path.name}: only \"packages\" and \"addons\" are expected")
+    return names
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sheet", type=Path, required=True, help="the .xlsx file")
@@ -88,6 +99,9 @@ def main() -> int:
     parser.add_argument("--business-id", type=int, required=True)
     parser.add_argument("--photographer", type=photographer, action="append", required=True,
                         metavar="NAME=MEMBER_ID", help="repeat for each photographer of the sheet")
+    parser.add_argument("--unassigned", action="append", default=[], metavar="NAME",
+                        help="a photographer whose rows are saved as needs_assignment; repeat for each")
+    parser.add_argument("--names", type=Path, help="JSON file linking sheet names to Package and Add-on ids")
     parser.add_argument("--commit", action="store_true", help="save (without it, nothing is written)")
     args = parser.parse_args()
 
@@ -98,7 +112,8 @@ def main() -> int:
     with Session(engine) as db:
         service = booking_import_service(db, clock=lambda: wall_clock(datetime.now(PARIS)))
         try:
-            report = service.import_rows(args.business_id, dict(args.photographer), rows, commit=args.commit)
+            report = service.import_rows(args.business_id, dict(args.photographer), rows, commit=args.commit,
+                                         unassigned=args.unassigned, **read_names(args.names))
         except ImportSetupError as error:
             print(f"Nothing imported: {error}", file=sys.stderr)
             return 1
