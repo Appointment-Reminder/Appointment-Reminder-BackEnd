@@ -41,6 +41,18 @@ SELECT id, name FROM businesses;
 SELECT m.id, u.name, m.role FROM business_members m JOIN "user" u ON u.id = m.user_id WHERE m.business_id = 7;
 ```
 
+## The hosted database has no migration history
+
+It has no `alembic_version` table (checked on the dump of 2026-12-28), so `alembic upgrade head` would try to create
+tables that exist. Record once where its schema stands, **only if that table is missing** (`\dt` in `psql`), before
+the first upgrade:
+
+```sh
+alembic stamp a1c0de000006
+```
+
+That revision is right while `appointments.package_id` is still `NOT NULL`.
+
 ## 1. Rehearse on a copy of the hosted database
 
 On the Pi, in the project folder:
@@ -57,6 +69,7 @@ createdb -h localhost -U postgres photo_app_rehearsal
 pg_restore -h localhost -U postgres --no-owner -d photo_app_rehearsal $HOME\photo-app.dump
 
 $env:DB_NAME = "photo_app_rehearsal"   # wins over .env for this terminal
+alembic stamp a1c0de000006   # see above
 alembic upgrade head
 python scripts/import_past_bookings.py --sheet $HOME\bookings.xlsx --business-id 7 `
     --photographer "Pinhas Cohen=9" --photographer "Carolina Evanno=10" `
@@ -80,6 +93,8 @@ scp bookings.xlsx names.json <pi>:import/
 git pull
 docker compose build api
 docker compose exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/before-import.dump
+docker compose run --rm -v "$PWD/alembic:/srv/alembic:ro" -v "$PWD/alembic.ini:/srv/alembic.ini:ro" \
+    api alembic stamp a1c0de000006   # see above
 docker compose run --rm -v "$PWD/alembic:/srv/alembic:ro" -v "$PWD/alembic.ini:/srv/alembic.ini:ro" \
     api alembic upgrade head
 docker compose up -d api
