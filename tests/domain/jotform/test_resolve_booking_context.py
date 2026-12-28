@@ -45,7 +45,7 @@ class TestResolveBookingContext:
         package_guard.resolve_package_by_submission_alias.return_value = _package()
         jotform_guard.resolve_assignment_or_unknown.return_value = _assignment()
         price_repo.get_current_price.return_value = _price()
-        member_repo.get_current_commission.return_value = _commission(amount=10, is_pct=True)
+        member_repo.get_commission_at_date.return_value = _commission(amount=10, is_pct=True)
 
         result = resolve_booking_context(
             business_id=100, form_id=10, package_alias_raw="Gold Package",
@@ -112,7 +112,7 @@ class TestResolveBookingContext:
         package_guard.resolve_package_by_submission_alias.return_value = _package()
         jotform_guard.resolve_assignment_or_unknown.return_value = _assignment()
         price_repo.get_current_price.return_value = _price()
-        member_repo.get_current_commission.return_value = None
+        member_repo.get_commission_at_date.return_value = None
 
         result = resolve_booking_context(
             business_id=100, form_id=10, package_alias_raw="Gold Package",
@@ -128,7 +128,7 @@ class TestResolveBookingContext:
         package_guard.resolve_package_by_submission_alias.return_value = _package()
         jotform_guard.resolve_assignment_or_unknown.return_value = _assignment()
         price_repo.get_current_price.return_value = _price(total=1000)
-        member_repo.get_current_commission.return_value = _commission(amount=15, is_pct=True)
+        member_repo.get_commission_at_date.return_value = _commission(amount=15, is_pct=True)
 
         result = resolve_booking_context(
             business_id=100, form_id=10, package_alias_raw="Gold Package",
@@ -143,7 +143,7 @@ class TestResolveBookingContext:
         package_guard.resolve_package_by_submission_alias.return_value = _package()
         jotform_guard.resolve_assignment_or_unknown.return_value = _assignment()
         price_repo.get_current_price.return_value = _price(total=1000)
-        member_repo.get_current_commission.return_value = _commission(amount=75, is_pct=False)
+        member_repo.get_commission_at_date.return_value = _commission(amount=75, is_pct=False)
 
         result = resolve_booking_context(
             business_id=100, form_id=10, package_alias_raw="Gold Package",

@@ -2,8 +2,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Callable, Dict, Iterable, List, Optional
-from zoneinfo import ZoneInfo
 
+from app.domain.core.paris_time import PARIS, paris_wall_clock
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
 from app.domain.business.errors.business_errors import UnauthorizedBusinessAction
@@ -17,7 +17,6 @@ from app.domain.overview.models.overview import (
 from app.domain.overview.port.overview_read_port import OverviewReadPort
 from app.domain.user.models.user import User
 
-PARIS = ZoneInfo("Europe/Paris")
 GROUPINGS = ("day", "week", "month")
 TOP_ADDONS = 10
 _INACTIVE = (AppointmentStatus.CANCELED, AppointmentStatus.REFUNDED)
@@ -27,15 +26,8 @@ def _money(value: float) -> float:
     return round(value, 2)
 
 
-def _paris(moment: datetime) -> datetime:
-    """The wall-clock time in Paris. A naive datetime is already read as Paris time."""
-    if moment.tzinfo is None:
-        return moment
-    return moment.astimezone(PARIS).replace(tzinfo=None)
-
-
 def _day(moment: datetime) -> date:
-    return _paris(moment).date()
+    return paris_wall_clock(moment).date()
 
 
 def _is_active(a: Appointment) -> bool:
@@ -56,7 +48,7 @@ def _addons_total(a: Appointment) -> float:
 
 
 def _balance_is_due(a: Appointment, now: datetime) -> bool:
-    return _is_active(a) and _paris(a.appointment_date) <= now
+    return _is_active(a) and paris_wall_clock(a.appointment_date) <= now
 
 
 def _percent_change(current: float, previous: float) -> Optional[float]:
@@ -188,7 +180,7 @@ class BusinessOverviewService:
         )
         members = self.business_member_repo.get_by_business_id(business_id)
         roles = {m.id: m.role for m in members}
-        now = _paris(self.clock())
+        now = paris_wall_clock(self.clock())
 
         rows = self._member_rows(appointments, members, roles, period_from, period_to, now)
         if not sees_business:

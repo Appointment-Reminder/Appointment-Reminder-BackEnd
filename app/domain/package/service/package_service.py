@@ -2,9 +2,12 @@ from dataclasses import replace
 from datetime import datetime
 from typing import List, Optional
 
+from app.domain.business.errors.business_errors import BusinessError
 from app.domain.business.guard.business_guard import BusinessGuard
-from app.domain.business.models.member_commission import MemberCommission
+from app.domain.business.models.member_commission import MemberCommission, is_valid_commission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.core.errors.errors import CommissionDateTaken, CommissionNotFound
+from app.domain.core.paris_time import paris_wall_clock
 from app.domain.package.errors.package_errors import PackageError, PackagePriceDateTaken, PackagePriceInUse
 from app.domain.package.models.package_category_model import PackageCategory
 from app.domain.package.models.package_price import PackagePrice
@@ -184,54 +187,68 @@ class PackageService:
 
     def create_member_commission(self, data: MemberCommission, current_user: User) -> MemberCommission:
         package = self.packages_guard.ensure_package_exist(data.package_id)
-        business = self.business_guard.ensure_exists(business_id=package.business_id)
+        self.business_guard.ensure_exists(business_id=package.business_id)
         member = self.business_guard.ensure_member_exist(member_id=data.business_member_id)
         self.business_guard.ensure_admin_or_owner(business_id=package.business_id, user_id=current_user.id)
         self.business_guard.ensure_is_a_member(business_id=package.business_id, user_id= member.user_id)
+        self._ensure_commission_valid(data.commission_amount, data.commission_isPercentage)
+
+        effective_from = paris_wall_clock(data.effective_from)
+        history = self.member_repo.get_commission_history(member_id=data.business_member_id, package_id=package.id)
+        if any(version.effective_from == effective_from for version in history):
+            raise CommissionDateTaken("A commission of this member on this package already starts on that date")
 
         commission = MemberCommission(
             business_member_id=data.business_member_id,
             package_id=package.id,
             commission_amount = data.commission_amount,
             commission_isPercentage = data.commission_isPercentage,
-            effective_from=data.effective_from,
+            effective_from=effective_from,
         )
         return self.member_repo.set_commission(commission)
 
-    def get_member_commission(self, member_id: int, package_id: Optional[int], current_user: User) -> MemberCommission:
-        member = self.business_guard.ensure_member_exist(member_id=member_id)
+    def get_member_commission(self, member_id: int, package_id: int, current_user: User) -> MemberCommission:
+        """The version in effect now."""
         package = self.packages_guard.ensure_package_exist(package_id)
-        self.business_guard.ensure_admin_or_owner(business_id=member.business_id, user_id=current_user.id)
-        self.business_guard.ensure_is_a_member(business_id=package.business_id, user_id=member_id)
+        self.business_guard.ensure_admin_or_owner(business_id=package.business_id, user_id=current_user.id)
+        member = self.business_guard.ensure_member_exist(member_id=member_id)
+        if member.business_id != package.business_id:
+            raise BusinessError()
 
-        if package_id is not None:
-            return self.member_repo.get_current_commission(member_id=member_id, package_id=package_id)
-
-        return self.member_repo.get_commission(member_id=member_id)
+        commission = self.member_repo.get_commission_at_date(member_id, package_id, datetime.now())
+        if commission is None:
+            raise CommissionNotFound("No commission is in effect for this member on this package")
+        return commission
 
     def get_business_commission(self, business_id: int, current_user: User) -> List[MemberCommission]:
         self.business_guard.ensure_exists(business_id=business_id)
         self.business_guard.ensure_admin_or_owner(business_id=business_id, user_id=current_user.id)
 
-        return self.member_repo.get_current_business_commission(business_id=business_id)
+        return self.member_repo.get_business_commissions(business_id=business_id)
 
-    def update_member_commission(self, data: MemberCommission, current_user: User):
+    def update_member_commission(self, data: MemberCommission, current_user: User) -> MemberCommission:
+        """Fix the amount and kind of a version in place (Commission Correction). Appointments keep their amounts."""
         commission = self.business_guard.ensure_commission_Exist(data.id)
         member = self.business_guard.ensure_member_exist(member_id=commission.business_member_id)
-        business = self.business_guard.ensure_exists(business_id=member.business_id)
+        self.business_guard.ensure_exists(business_id=member.business_id)
         self.business_guard.ensure_admin_or_owner(business_id=member.business_id, user_id=current_user.id)
+        self._ensure_commission_valid(data.commission_amount, data.commission_isPercentage)
+
+        return self.member_repo.update_commission(replace(
+            commission, commission_amount=data.commission_amount,
+            commission_isPercentage=data.commission_isPercentage))
+
+    def delete_member_commission(self, commission_id: int, current_user: User) -> None:
+        """Delete a version. Appointments keep their amounts."""
+        commission = self.member_repo.get_commission_by_id(commission_id)
+        if commission is None:
+            raise CommissionNotFound(f"Member commission {commission_id} does not exist")
+        # the Package gives the business: the member may since have been deactivated
         package = self.packages_guard.ensure_package_exist(commission.package_id)
+        self.business_guard.ensure_admin_or_owner(business_id=package.business_id, user_id=current_user.id)
+        self.member_repo.delete_commission(commission_id)
 
-        created_data = MemberCommission(
-            business_member_id=member.id,
-            package_id=package.id,
-            commission_amount=data.commission_amount,
-            commission_isPercentage=data.commission_isPercentage,
-            effective_from= datetime.utcnow()
-        )
-        return self.create_member_commission(data=created_data, current_user=current_user)
-
-
-
-
-
+    @staticmethod
+    def _ensure_commission_valid(amount: int, is_percentage: bool) -> None:
+        if not is_valid_commission(amount, is_percentage):
+            raise PackageError("A commission cannot be negative, and a percentage cannot exceed 100")

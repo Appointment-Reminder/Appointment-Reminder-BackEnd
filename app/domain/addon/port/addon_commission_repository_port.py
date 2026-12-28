@@ -10,5 +10,6 @@ class AddonCommissionRepositoryPort(Protocol):
     def get_histories_for_member(self, member_id: int) -> Dict[int, List[AddonCommission]]:
         """The member's commission history on every add-on in one lookup; add-ons without a row are absent."""
     def get_by_id(self, commission_id: int) -> Optional[AddonCommission]: ...
+    def delete(self, commission_id: int) -> None: ...
     def update(self, commission: AddonCommission) -> AddonCommission:
         """Rewrite the amount and kind of the stored version; its member, add-on and date never change."""

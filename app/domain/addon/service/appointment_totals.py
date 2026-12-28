@@ -37,10 +37,3 @@ def _fold_amounts(appointment, line: AppointmentAddon, sign: int) -> None:
     if line.commission_total is not None:
         appointment.commission_amount_at_booking = _money(
             (appointment.commission_amount_at_booking or 0) + sign * line.commission_total)
-
-
-def swap_addon_commission(appointment, old: AppointmentAddon, new: AppointmentAddon) -> None:
-    """Replace the line's commission in the appointment commission total (an unset commission counts as nothing)."""
-    delta = (new.commission_total or 0) - (old.commission_total or 0)
-    if delta or new.commission_total is not None:
-        appointment.commission_amount_at_booking = _money((appointment.commission_amount_at_booking or 0) + delta)
