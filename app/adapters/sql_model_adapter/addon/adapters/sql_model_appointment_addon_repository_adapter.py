@@ -11,6 +11,7 @@ from app.adapters.sql_model_adapter.addon.models.unresolved_addon import Unresol
     _to_domain as unresolved_to_domain
 from app.adapters.sql_model_adapter.appointment.models.appointment import Appointment as AppointmentSQL
 from app.domain.appointment.models.appointment_model import Appointment as AppointmentEntity
+from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
 from app.domain.addon.models.appointment_addon import AppointmentAddon as AppointmentAddonEntity
 from app.domain.addon.models.unresolved_addon import UnresolvedAddon as UnresolvedAddonEntity
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
@@ -58,12 +59,18 @@ class SQLModelAppointmentAddonRepositoryAdapter(AppointmentAddonRepositoryPort):
                     _apply_sql(row, line)
             self.db.add_all([_to_sql(line) for line in added])
 
-            totals = self.db.get(AppointmentSQL, appointment.id)
-            totals.price_at_booking = appointment.price_at_booking
-            totals.remaining_amount = appointment.remaining_amount
-            totals.commision_amount_at_booking = appointment.commission_amount_at_booking
-            totals.appointment_duration = appointment.appointment_duration
-            totals.updated_at = datetime.now()
+            row = self.db.get(AppointmentSQL, appointment.id)
+            row.package_id = appointment.package_id
+            row.package_price_id = appointment.package_price_id
+            row.member_id = appointment.member_id
+            row.price_at_booking = appointment.price_at_booking
+            row.deposit_amount = appointment.deposit_amount
+            row.remaining_amount = appointment.remaining_amount
+            row.commission_percent_at_booking = appointment.commission_percent_at_booking
+            row.commision_amount_at_booking = appointment.commission_amount_at_booking
+            row.appointment_duration = appointment.appointment_duration
+            row.status = AppointmentStatus(appointment.status).value
+            row.updated_at = datetime.now()
             self.db.commit()
         except Exception:
             self.db.rollback()

@@ -45,7 +45,7 @@ def service(appointment_repo, addon_repo):
     business_guard.ensure_is_a_member.return_value = Mock(id=7, role=MemberRole.OWNER)
     return AppointmentService(
         appointment_repo=appointment_repo, business_member_repo=Mock(), business_guard=business_guard,
-        appointment_addon_repo=addon_repo, appointment_addon_service=Mock(),
+        appointment_addon_repo=addon_repo, appointment_addon_service=Mock(), appointment_corrector=Mock(),
     )
 
 
@@ -92,7 +92,7 @@ class TestAddonCommissionFollowsTheAssignedMember:
         appointment_repo.update_status.side_effect = lambda a: a
         return AppointmentService(
             appointment_repo=appointment_repo, business_member_repo=member_repo, business_guard=business_guard,
-            appointment_addon_repo=addon_repo, appointment_addon_service=addon_service,
+            appointment_addon_repo=addon_repo, appointment_addon_service=addon_service, appointment_corrector=Mock(),
         )
 
     def test_assigning_another_member_recomputes_the_addon_commission(self, member_service, addon_service):

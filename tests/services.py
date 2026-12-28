@@ -25,6 +25,7 @@ from app.domain.addon.guard.addon_guard import AddonGuard
 from app.domain.addon.service.addon_booking import AddonBookingResolver
 from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
+from app.domain.appointment.service.appointment_corrector import AppointmentCorrector
 from app.domain.appointment.service.appointment_service import AppointmentService
 from app.domain.business.guard.business_guard import BusinessGuard
 
@@ -51,7 +52,8 @@ def appointment_service(db):
         business_member_repo=SQLModelBusinessMemberRepositoryAdapter(db),
         business_guard=business_guard(db),
         appointment_addon_repo=SQLModelAppointmentAddonRepositoryAdapter(db),
-        appointment_addon_service=appointment_addon_service(db))
+        appointment_addon_service=appointment_addon_service(db),
+        appointment_corrector=AppointmentCorrector())
 
 
 def webhook_service(db, jotform_service):

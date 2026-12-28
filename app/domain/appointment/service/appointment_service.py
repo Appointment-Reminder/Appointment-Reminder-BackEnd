@@ -5,9 +5,11 @@ from app.domain.addon.port.appointment_addon_repository_port import AppointmentA
 from app.domain.addon.service.appointment_addon_hydration import attach_addons
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.errors.appointment_error import AppointmentError
+from app.domain.appointment.models.appointment_correction import AppointmentCorrection
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentEvent, AppointmentStatus
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
+from app.domain.appointment.service.appointment_corrector import AppointmentCorrector
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
@@ -21,12 +23,14 @@ class AppointmentService:
                  business_guard: BusinessGuard,
                  appointment_addon_repo: AppointmentAddonRepositoryPort,
                  appointment_addon_service: AppointmentAddonService,
+                 appointment_corrector: AppointmentCorrector,
                  ):
         self.appointment_repo = appointment_repo
         self.business_member_repo = business_member_repo
         self.business_guard = business_guard
         self.appointment_addon_repo = appointment_addon_repo
         self.appointment_addon_service = appointment_addon_service
+        self.appointment_corrector = appointment_corrector
 
     def _with_addons(self, appointments: List[Appointment]) -> List[Appointment]:
         return attach_addons(appointments, self.appointment_addon_repo)
@@ -121,6 +125,19 @@ class AppointmentService:
 
         updated = self.appointment_repo.update(appointment=appointment, appointment_id=appointment_id)
         return self._with_addons([updated])[0]
+
+    def correct(self, business_id: int, appointment_id: int, correction: AppointmentCorrection,
+                current_user: User) -> Appointment:
+        """Appointment Correction: the owner or an admin fixes mistakes, whatever the status."""
+        self.business_guard.ensure_admin_or_owner(business_id, current_user.id)
+        appointment = self.appointment_repo.get_appointment_by_id(appointment_id)
+        if not appointment or appointment.business_id != business_id:
+            raise AppointmentError()
+
+        lines = self.appointment_addon_repo.list_for_appointment(appointment_id)
+        self.appointment_corrector.correct(appointment, lines, correction)
+        self.appointment_addon_repo.apply_changes(appointment, removed_ids=[], updated=[], added=[])
+        return self._with_addons([appointment])[0]
 
     def delete_single_appointment(self, appointment_id: int, current_user: User) :
         appointment = self.appointment_repo.get_appointment_by_id(appointment_id)
