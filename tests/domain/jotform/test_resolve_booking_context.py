@@ -80,6 +80,7 @@ class TestResolveBookingContext:
     def test_assignment_unresolved(self, package_guard, jotform_guard, member_repo, price_repo):
         package_guard.resolve_package_by_submission_alias.return_value = _package()
         jotform_guard.resolve_assignment_or_unknown.return_value = None
+        price_repo.get_current_price.return_value = _price()
 
         result = resolve_booking_context(
             business_id=100, form_id=10, package_alias_raw="Gold Package",
@@ -90,8 +91,9 @@ class TestResolveBookingContext:
         assert result.fully_resolved is False
         assert result.package_id == 1     # package still recorded
         assert result.member_id is None
-        assert result.price_at_booking is None
-        price_repo.get_current_price.assert_not_called()
+        assert (result.package_price_id, result.price_at_booking, result.deposit_amount) == (1, 500.0, 100.0)
+        assert result.commission_amount_at_booking is None
+        member_repo.get_current_commission.assert_not_called()
 
     def test_no_current_price_configured(self, package_guard, jotform_guard, member_repo, price_repo):
         package_guard.resolve_package_by_submission_alias.return_value = _package()

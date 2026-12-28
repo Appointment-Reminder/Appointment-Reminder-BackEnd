@@ -1,5 +1,6 @@
 # app/domain/Jotform/service/jotform_webhook_service.py
 from datetime import datetime
+from typing import Optional
 
 from app.domain.Jotform.guard.jotform_guard import JotformGuard
 from app.domain.Jotform.service.jotform_webhook_parser import parse_jotform_raw_request
@@ -15,6 +16,14 @@ from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
 from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
+
+
+def _whole_number(answer) -> Optional[int]:
+    """The answer as a number, None when it is missing or not one."""
+    try:
+        return int(str(answer).strip())
+    except ValueError:
+        return None
 
 
 class JotformWebhookService:
@@ -85,7 +94,7 @@ class JotformWebhookService:
             appointment_location=resolved.get("appointment_location") or "",
             appointment_duration=booking.appointment_duration,
             appointment_note=resolved.get("appointment_note") or "",
-            number_of_persons=resolved.get("guest_count") or "",
+            number_of_persons=_whole_number(resolved.get("guest_count")),
             privacy_opt_out = resolved.get("privacy_opt_out") or "",
 
             status=AppointmentStatus.NEW,

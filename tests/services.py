@@ -17,7 +17,13 @@ from app.adapters.sql_model_adapter.package.adapters.sql_model_package_price_rep
     SQLModelPackagePriceRepositoryAdapter
 from app.adapters.sql_model_adapter.package.adapters.sql_model_package_repository_adapter import \
     SQLModelPackageRepositoryAdapter
+from app.adapters.sql_model_adapter.jotform.adapters.sql_model_jotform_repository_adapter import \
+    SQLModelJotformRepositoryAdapter
+from app.domain.Jotform.guard.jotform_guard import JotformGuard
+from app.domain.Jotform.service.jotform_webhook_service import JotformWebhookService
 from app.domain.addon.guard.addon_guard import AddonGuard
+from app.domain.addon.service.addon_booking import AddonBookingResolver
+from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.service.appointment_service import AppointmentService
 from app.domain.business.guard.business_guard import BusinessGuard
@@ -46,3 +52,17 @@ def appointment_service(db):
         business_guard=business_guard(db),
         appointment_addon_repo=SQLModelAppointmentAddonRepositoryAdapter(db),
         appointment_addon_service=appointment_addon_service(db))
+
+
+def webhook_service(db, jotform_service):
+    """`jotform_service` turns the raw answers into Submission fields; everything after it is real."""
+    price_repo = SQLModelPackagePriceRepositoryAdapter(db)
+    return JotformWebhookService(
+        jotform_guard=JotformGuard(SQLModelJotformRepositoryAdapter(db)), jotform_service=jotform_service,
+        package_guard=PackageGuard(SQLModelPackageRepositoryAdapter(db), price_repo),
+        business_guard=business_guard(db), member_repo=SQLModelBusinessMemberRepositoryAdapter(db),
+        price_repo=price_repo, appointment_repo=SQLModelAppointmentRepositoryAdapter(db),
+        addon_resolver=AddonBookingResolver(
+            addon_repo=SQLModelAddonRepositoryAdapter(db), price_repo=SQLModelAddonPriceRepositoryAdapter(db),
+            commission_repo=SQLModelAddonCommissionRepositoryAdapter(db)),
+        appointment_addon_repo=SQLModelAppointmentAddonRepositoryAdapter(db))

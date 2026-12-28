@@ -32,6 +32,7 @@ class SQLModelAppointmentRepositoryAdapter(AppointmentRepositoryPort):
             client_last_name=appointment.client_last_name,
             client_email=appointment.client_email,
             client_phone=appointment.client_phone,
+            referral_source=appointment.referral_source,
 
             price_at_booking=appointment.price_at_booking,
             deposit_amount=appointment.deposit_amount,

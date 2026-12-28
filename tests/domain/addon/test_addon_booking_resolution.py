@@ -144,7 +144,7 @@ class TestMatchedAddons:
 
         assert (line.unit_commission_amount, line.unit_commission_percent, line.commission_total) == (0.0, None, 0.0)
 
-    def test_without_an_assigned_member_nothing_is_priced_so_every_label_stays_unresolved(
+    def test_without_an_assigned_member_addons_are_priced_without_commission(
         self, book, catalogue, jotform_guard
     ):
         jotform_guard.resolve_assignment_or_unknown.return_value = None
@@ -152,10 +152,11 @@ class TestMatchedAddons:
 
         result = book(["A"])
 
-        assert result.addons == []
-        assert result.unresolved_addon_labels == ["A"]
+        assert [line.price_total for line in result.addons] == [50]
+        assert result.addons[0].commission_total is None
+        assert result.unresolved_addon_labels == []
         assert result.fully_resolved is False
-        assert result.price_at_booking is None
+        assert result.commission_amount_at_booking is None
 
     def test_a_package_without_a_price_keeps_every_label_unresolved(self, book, catalogue, price_repo):
         price_repo.get_current_price.return_value = None

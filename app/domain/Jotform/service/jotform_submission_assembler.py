@@ -85,57 +85,42 @@ def _resolve_package_context(
     member_repo: BusinessMemberRepositoryPort,
     price_repo: PackagePriceRepositoryPort,
 ) -> ResolvedBookingContext:
+    """Each of Package, price and member is kept when it resolves, even if another one does not."""
+    booking = ResolvedBookingContext(
+        package_id=None, package_duration=0, category_id=None, member_id=None, package_price_id=None,
+        price_at_booking=None, deposit_amount=None, remaining_amount=None,
+        commission_percent_at_booking=None, commission_amount_at_booking=None,
+        fully_resolved=False,
+    )
 
     package = package_guard.resolve_package_by_submission_alias(business_id, package_alias_raw)
-    print(f" package : {package}")
     if package is None:
-        return ResolvedBookingContext(
-            package_id=None, package_duration= 0 ,category_id=None, member_id=None, package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+        return booking
+    booking.package_id = package.id
+    booking.package_duration = package.package_duration
+    booking.category_id = package.category_id
 
     assignment = jotform_guard.resolve_assignment_or_unknown(form_id, package.category_id)
-    if assignment is None:
-        return ResolvedBookingContext(
-            package_id=package.id, package_duration= package.package_duration, category_id=package.category_id, member_id=None, package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+    if assignment is not None:
+        booking.member_id = assignment.business_member_id
 
     current_price = price_repo.get_current_price(package.id)
     if current_price is None:
-        return ResolvedBookingContext(
-            package_id=package.id, package_duration= package.package_duration, category_id=package.category_id, member_id=assignment.business_member_id,
-            package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+        return booking
+    booking.package_price_id = current_price.id
+    booking.price_at_booking = float(current_price.total_price)
+    booking.deposit_amount = float(current_price.deposit_amount)
+    booking.remaining_amount = float(current_price.remaining_amount)
 
-    commission = member_repo.get_current_commission(assignment.business_member_id, package.id)
-
-    commission_percent = None
-    commission_amount = 0.0
+    if booking.member_id is None:
+        return booking
+    booking.fully_resolved = True
+    booking.commission_amount_at_booking = 0.0
+    commission = member_repo.get_current_commission(booking.member_id, package.id)
     if commission is not None:
         if commission.commission_isPercentage:
-            commission_percent = float(commission.commission_amount)
-            commission_amount = current_price.total_price * (commission.commission_amount / 100)
+            booking.commission_percent_at_booking = float(commission.commission_amount)
+            booking.commission_amount_at_booking = current_price.total_price * (commission.commission_amount / 100)
         else:
-            commission_amount = float(commission.commission_amount)
-
-    return ResolvedBookingContext(
-        package_id=package.id,
-        package_duration= package.package_duration,
-        category_id=package.category_id,
-        member_id=assignment.business_member_id,
-        package_price_id=current_price.id,
-        price_at_booking=float(current_price.total_price),
-        deposit_amount=float(current_price.deposit_amount),
-        remaining_amount=float(current_price.remaining_amount),
-        commission_percent_at_booking=commission_percent,
-        commission_amount_at_booking=commission_amount,
-        fully_resolved=True,
-    )
+            booking.commission_amount_at_booking = float(commission.commission_amount)
+    return booking

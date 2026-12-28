@@ -226,3 +226,17 @@ class TestAccess:
 
         with pytest.raises(UnauthorizedBusinessAction):
             overview()
+
+
+def test_appointments_without_a_price_count_as_zero(overview, read):
+    read.appointments = [appointment(price=None, deposit=None, commission=None, member_id=None, package_id=None,
+                                     remaining_amount=None, status=S.NEEDS_ASSIGNMENT)]
+
+    result = overview(group_by="month")
+
+    figures = result.business
+    assert (figures.total_income, figures.booked_revenue, figures.shot_revenue) == (0, 0, 0)
+    assert figures.outstanding_balance == 0 and figures.photographer_share_total == 0
+    assert (figures.appointments_booked, figures.appointments_made) == (1, 1)
+    assert [point.income for point in result.series] == [0]
+

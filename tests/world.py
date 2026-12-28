@@ -10,6 +10,8 @@ from app.adapters.sql_model_adapter.appointment.models.appointment import Appoin
 from app.adapters.sql_model_adapter.business.models.business import Business
 from app.adapters.sql_model_adapter.business.models.business_member import BusinessMember
 from app.adapters.sql_model_adapter.business.models.member_commission import MemberCommission
+from app.adapters.sql_model_adapter.jotform.models.jotform import (
+    JotformCredential, JotformForm, JotformFormAssignment)
 from app.adapters.sql_model_adapter.package.models.package import Package
 from app.adapters.sql_model_adapter.package.models.package_category import PackageCategory
 from app.adapters.sql_model_adapter.package.models.package_price import PackagePrice
@@ -94,3 +96,12 @@ class World:
                         appointment_duration=package.package_duration)
         defaults.update(values)
         return self.appointment(**defaults)
+
+    def jotform_form(self, *assigned):
+        """A booking form; `assigned` are the members who take its bookings in this category."""
+        credential = self.save(JotformCredential(business_id=self.business.id, label="main", api_key="key"))
+        form = self.save(JotformForm(credential_id=credential.id, form_id="ext-1", name="Booking", field_mapping=[]))
+        for member in assigned:
+            self.save(JotformFormAssignment(form_id=form.id, business_member_id=member.id,
+                                            category_id=self.category.id))
+        return form

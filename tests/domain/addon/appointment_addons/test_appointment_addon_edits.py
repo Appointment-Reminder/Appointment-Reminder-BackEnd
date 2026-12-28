@@ -334,6 +334,14 @@ class TestUnpricedAppointment:
             service.add_addon(100, 1, addon_id=1, quantity=1, current_user=user)
         assert lines.lines == []
 
+    def test_assigning_a_member_leaves_the_amounts_empty(self, service, appointment):
+        appointment.member_id = None
+
+        service.assign_member(appointment, 7)
+
+        assert appointment.member_id == 7
+        assert appointment.price_at_booking is None and appointment.commission_amount_at_booking is None
+
     def test_resolving_an_unresolved_addon_is_rejected_too(self, service, lines, user):
         from app.domain.addon.errors.addon_errors import AppointmentNotPriced
         from app.domain.addon.models.unresolved_addon import UnresolvedAddon

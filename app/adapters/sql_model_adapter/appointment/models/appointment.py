@@ -18,8 +18,9 @@ class Appointment(SQLModel, table=True):
     form_id: Optional[int] = Field(foreign_key='jotform_forms.id')
 
 
-    package_id: int = Field(foreign_key='package.id')
-    package_price_id: int = Field(foreign_key='package_price.id')
+    # empty while the booking is unresolved (needs_assignment)
+    package_id: Optional[int] = Field(default=None, foreign_key='package.id')
+    package_price_id: Optional[int] = Field(default=None, foreign_key='package_price.id')
 
 
     # client information
@@ -30,11 +31,11 @@ class Appointment(SQLModel, table=True):
     referral_source: Optional[str] = None
 
     #price info
-    price_at_booking: float
-    deposit_amount: float
-    remaining_amount: float
-    commission_percent_at_booking: Optional[float] = Field(default = 0)
-    commision_amount_at_booking: Optional[float]= Field(default = 0)
+    price_at_booking: Optional[float] = None
+    deposit_amount: Optional[float] = None
+    remaining_amount: Optional[float] = None
+    commission_percent_at_booking: Optional[float] = Field(default=None)
+    commision_amount_at_booking: Optional[float] = Field(default=None)
 
     #appointment details
     appointment_date: datetime
