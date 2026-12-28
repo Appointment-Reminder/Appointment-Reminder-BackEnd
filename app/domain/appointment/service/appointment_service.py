@@ -10,7 +10,7 @@ from app.domain.appointment.models.appointment_state_machine import AppointmentE
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
-from app.domain.business.models.member_commission import package_commission
+from app.domain.business.models.member_commission import MemberCommission, package_commission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
 from app.domain.user.models.user import User
 
@@ -66,9 +66,15 @@ class AppointmentService:
         """The (percent, amount) of the Package Commission; the client's values are never used."""
         if None in (appointment.member_id, appointment.package_id, appointment.price_at_booking):
             return None, None
-        version = self.business_member_repo.get_commission_at_date(
-            appointment.member_id, appointment.package_id, appointment.created_at)
+        version = self._version_at_booking(appointment.member_id, appointment)
         return package_commission(version, appointment.price_at_booking)
+
+    def _version_at_booking(self, member_id: int, appointment: Appointment) -> Optional[MemberCommission]:
+        """The member's Package Commission version in effect when the appointment was booked."""
+        if appointment.package_id is None:
+            return None
+        return self.business_member_repo.get_commission_at_date(
+            member_id, appointment.package_id, appointment.created_at)
 
     def get_assigned_appointments(self, current_user: User) -> List[Appointment]:
         result = []
@@ -127,11 +133,8 @@ class AppointmentService:
             if found.status == AppointmentStatus.NEEDS_ASSIGNMENT:
                 found.handle(AppointmentEvent.ASSIGN)
                 self.appointment_repo.update_status(found)
-            version = None
-            if found.package_id is not None:
-                version = self.business_member_repo.get_commission_at_date(
-                    target.id, found.package_id, found.created_at)
-            self.appointment_addon_service.assign_member(found, target.id, version)
+            self.appointment_addon_service.assign_member(
+                found, target.id, self._version_at_booking(target.id, found))
 
         updated = self.appointment_repo.update(appointment=appointment, appointment_id=appointment_id)
         return self._with_addons([updated])[0]

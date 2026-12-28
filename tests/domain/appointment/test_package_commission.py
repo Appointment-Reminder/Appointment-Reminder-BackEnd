@@ -8,7 +8,7 @@ from app.api.models.appointment_model import AppointmentCreate
 from app.domain.addon.models.appointment_addon import AppointmentAddon
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.models.appointment_model import Appointment
-from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
+from app.domain.appointment.models.appointment_state_machine import AppointmentEvent, AppointmentStatus
 from app.domain.appointment.service.appointment_service import AppointmentService
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.models.member_commission import MemberCommission
@@ -159,3 +159,17 @@ class TestReassignment:
 
         assert (appointment.commission_percent_at_booking, appointment.commission_amount_at_booking) == (None, None)
         assert lines.update.call_args.args[0].commission_total is None
+
+
+class TestUnassignEvent:
+    def test_a_pending_appointment_goes_back_to_needs_assignment_without_commission(
+            self, service, appointment_repo, lines):
+        lines.stored = [_line()]
+        appointment_repo.get_appointment_by_id.return_value = _appointment(
+            price_at_booking=600.0, commission_amount_at_booking=65.0)
+        appointment_repo.update_status.side_effect = lambda a: a
+
+        result = service.advance(100, 1, AppointmentEvent.UNASSIGN, Mock(id=9))
+
+        assert (result.status, result.member_id) == (AppointmentStatus.NEEDS_ASSIGNMENT, None)
+        assert (result.commission_percent_at_booking, result.commission_amount_at_booking) == (None, None)
