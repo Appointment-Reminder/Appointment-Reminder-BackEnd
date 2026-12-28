@@ -1,0 +1,167 @@
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Callable, Dict, List, Optional
+
+from app.domain.addon.models.addon_alias import normalize_alias
+from app.domain.appointment.models.appointment_model import Appointment
+from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
+from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
+from app.domain.booking_import.errors import ImportSetupError, RowRejected
+from app.domain.booking_import.models import ImportReport, Rejection, SheetRow
+from app.domain.business.models.business_member_model import MemberRole
+from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.package.models.package import Package
+from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
+from app.domain.package.port.package_repository_port import PackageRepositoryPort
+
+_PLACEHOLDER_ADDONS = {"none", "to decide later"}
+
+
+def _name_key(name: str) -> str:
+    return " ".join(normalize_alias(name).casefold().split())
+
+
+def _money(value: float) -> float:
+    return round(value, 2)
+
+
+def _amount(value: Any, label: str) -> float:
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        raise RowRejected(f"invalid {label}: {value!r}")
+    if not 0 <= amount < float("inf"):
+        raise RowRejected(f"invalid {label}: {value!r}")
+    return amount
+
+
+def _date(value: Any, label: str) -> datetime:
+    # the Jotform export writes 1900 or 1970 where it has no date
+    if not isinstance(value, datetime) or value.year < 2000:
+        raise RowRejected(f"invalid {label}: {value!r}")
+    return value.replace(tzinfo=None)
+
+
+def _text(value: Any) -> Optional[str]:
+    """The cell as text, None when empty. A number such as a phone loses its trailing '.0'."""
+    if value is None:
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value).strip() or None
+
+
+def _at_or_earliest(versions: list, at: datetime):
+    """The version in effect at `at`, else the earliest one; None without any."""
+    started = [v for v in versions if v.effective_from <= at]
+    if started:
+        return max(started, key=lambda v: v.effective_from)
+    return min(versions, key=lambda v: v.effective_from, default=None)
+
+
+@dataclass
+class _Catalogue:
+    """What the run looks rows up in."""
+    photographers: Dict[str, int]
+    owners: set
+    packages: Dict[str, List[Package]]
+
+
+class BookingImportService:
+    """One-off import of the past bookings sheet: the sheet's amounts are kept, the catalogue is only linked."""
+
+    def __init__(
+        self,
+        appointment_repo: AppointmentRepositoryPort,
+        business_member_repo: BusinessMemberRepositoryPort,
+        package_repo: PackageRepositoryPort,
+        package_price_repo: PackagePriceRepositoryPort,
+        clock: Callable[[], datetime] = datetime.now,
+    ):
+        self.appointment_repo = appointment_repo
+        self.business_member_repo = business_member_repo
+        self.package_repo = package_repo
+        self.package_price_repo = package_price_repo
+        self.clock = clock
+
+    def import_rows(self, business_id: int, photographers: Dict[str, int], rows: List[SheetRow],
+                    commit: bool = False) -> ImportReport:
+        """Create one appointment per row. Nothing is saved unless `commit` is True.
+
+        `photographers` maps the photographer names of the sheet to business member ids. A row that cannot be
+        placed is reported and does not stop the others.
+        """
+        catalogue = self._catalogue(business_id, photographers)
+        report = ImportReport(committed=commit)
+        for row in rows:
+            try:
+                appointment = self._appointment(business_id, row, catalogue)
+                if commit:
+                    self.appointment_repo.create(appointment)
+                report.created += 1
+            except RowRejected as error:
+                report.rejected.append(Rejection(row.sheet_id, str(error)))
+        return report
+
+    def _catalogue(self, business_id: int, photographers: Dict[str, int]) -> _Catalogue:
+        members = {m.id: m for m in self.business_member_repo.get_by_business_id(business_id)}
+        unknown = [f"{name}={member_id}" for name, member_id in photographers.items() if member_id not in members]
+        if unknown:
+            raise ImportSetupError(f"not members of business {business_id}: {', '.join(unknown)}")
+
+        packages: Dict[str, List[Package]] = {}
+        for package in self.package_repo.get_packages_by_business_id(business_id, is_active=False):
+            packages.setdefault(_name_key(package.jotform_alias or ""), []).append(package)
+        return _Catalogue(
+            photographers={_name_key(name): member_id for name, member_id in photographers.items()},
+            owners={m.id for m in members.values() if m.role == MemberRole.OWNER},
+            packages=packages)
+
+    def _appointment(self, business_id: int, row: SheetRow, catalogue: _Catalogue) -> Appointment:
+        submitted = _date(row.submission_date, "submission date")
+        shoot = _date(row.appointment_date, "appointment date")
+
+        member_id = catalogue.photographers.get(_name_key(row.photographer))
+        if member_id is None:
+            raise RowRejected(f"unknown photographer: {row.photographer!r}")
+        matches = catalogue.packages.get(_name_key(row.package), [])
+        if len(matches) != 1:
+            raise RowRejected(f"{'ambiguous' if matches else 'unknown'} Package: {row.package!r}")
+        package = matches[0]
+        version = _at_or_earliest(self.package_price_repo.get_price_history(package.id), submitted)
+        if version is None:
+            raise RowRejected(f"Package {row.package!r} has no price version")
+
+        price = _amount(row.price, "price")
+        deposit = _amount(row.deposit, "deposit")
+        commission = 0.0
+        if member_id not in catalogue.owners:
+            commission = _amount(row.photographer_share, "photographer share")
+            owner_share = _amount(row.owner_share, "owner share")
+            if _money(commission + owner_share) != _money(price):
+                raise RowRejected(f"shares do not add up to the price: {commission} + {owner_share} != {price}")
+
+        self._ensure_no_paid_addons(row)
+
+        now = self.clock()
+        return Appointment(
+            id=None, business_id=business_id, member_id=member_id, form_id=None,
+            package_id=package.id, package_price_id=version.id,
+            client_first_name=_text(row.client_first_name) or "", client_last_name=_text(row.client_last_name) or "",
+            client_email=_text(row.client_email), client_phone=_text(row.client_phone),
+            referral_source=_text(row.referral_source),
+            price_at_booking=price, deposit_amount=deposit, remaining_amount=_money(price - deposit),
+            commission_percent_at_booking=None, commission_amount_at_booking=commission,
+            appointment_date=shoot, appointment_location=None,
+            appointment_duration=int(_amount(row.duration, "duration")),
+            appointment_note=None, number_of_persons=None, privacy_opt_out=None,
+            status=AppointmentStatus.COMPLETED if shoot < now else AppointmentStatus.PENDING,
+            created_at=submitted, updated_at=now,
+        )
+
+    @staticmethod
+    def _ensure_no_paid_addons(row: SheetRow) -> None:
+        for entry in str(row.addons or "").split(";;"):
+            name = normalize_alias(entry.split("|")[0])
+            if name and name.casefold() not in _PLACEHOLDER_ADDONS:
+                raise RowRejected(f"paid Add-ons are not imported yet: {name!r}")
