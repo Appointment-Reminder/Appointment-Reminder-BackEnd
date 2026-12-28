@@ -7,6 +7,7 @@ from app.domain.addon.models.appointment_addon import AppointmentAddon
 from app.domain.addon.service.appointment_totals import fold_in_addon_amounts
 from app.domain.addon.service.addon_booking import AddonBookingResolver, normalize_labels
 from app.domain.business.guard.business_guard import BusinessGuard
+from app.domain.business.models.member_commission import package_commission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
 from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.package.port.package_repository_port import PackageRepositoryPort
@@ -56,7 +57,8 @@ def resolve_booking_context(
     Add-on problems never affect `fully_resolved`: they only end up as unresolved labels.
     """
     booking = _resolve_package_context(
-        business_id, form_id, package_alias_raw, package_guard, jotform_guard, member_repo, price_repo)
+        business_id, form_id, package_alias_raw, package_guard, jotform_guard, member_repo, price_repo,
+        at=now or datetime.now())
     if addon_resolver is None:
         return booking
     if booking.price_at_booking is None:
@@ -84,6 +86,7 @@ def _resolve_package_context(
     jotform_guard: JotformGuard,
     member_repo: BusinessMemberRepositoryPort,
     price_repo: PackagePriceRepositoryPort,
+    at: datetime,
 ) -> ResolvedBookingContext:
 
     package = package_guard.resolve_package_by_submission_alias(business_id, package_alias_raw)
@@ -115,16 +118,9 @@ def _resolve_package_context(
             fully_resolved=False,
         )
 
-    commission = member_repo.get_current_commission(assignment.business_member_id, package.id)
-
-    commission_percent = None
-    commission_amount = 0.0
-    if commission is not None:
-        if commission.commission_isPercentage:
-            commission_percent = float(commission.commission_amount)
-            commission_amount = current_price.total_price * (commission.commission_amount / 100)
-        else:
-            commission_amount = float(commission.commission_amount)
+    commission_percent, commission_amount = package_commission(
+        member_repo.get_commission_at_date(assignment.business_member_id, package.id, at),
+        current_price.total_price)
 
     return ResolvedBookingContext(
         package_id=package.id,

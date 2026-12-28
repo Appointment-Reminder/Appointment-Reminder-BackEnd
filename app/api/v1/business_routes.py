@@ -336,4 +336,11 @@ def update_member_commission(
     """Update a member commission for business, owner and admin only"""
     return service.update_member_commission(data=data, current_user=current_user)
 
-
+@business_router.delete("/members/commissions/{commission_id}", status_code=204, tags=["business - member - commission"])
+def delete_member_commission(
+        commission_id: int,
+        service: FromDishka[PackageService],
+        current_user: FromDishka[User]
+):
+    """Delete a member commission version, owner and admin only. Appointments keep their amounts."""
+    service.delete_member_commission(commission_id=commission_id, current_user=current_user)

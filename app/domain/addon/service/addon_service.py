@@ -13,6 +13,9 @@ from app.domain.addon.port.addon_repository_port import AddonRepositoryPort
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
+from app.domain.business.models.member_commission import is_valid_commission
+from app.domain.core.errors.errors import CommissionDateTaken, CommissionNotFound
+from app.domain.core.paris_time import paris_wall_clock
 from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.addon.errors.addon_errors import AddonError, NoAddonPriceInEffect
 from app.domain.user.models.user import User
@@ -101,13 +104,17 @@ class AddonService:
         if member.business_id != addon.business_id:
             raise AddonError()
         self._ensure_commission_valid(data)
+        effective_from = paris_wall_clock(data.effective_from)
+        history = self.commission_repo.get_history(data.business_member_id, data.addon_id)
+        if any(version.effective_from == effective_from for version in history):
+            raise CommissionDateTaken("A commission of this member on this add-on already starts on that date")
 
         return self.commission_repo.create(AddonCommission(
             business_member_id=data.business_member_id,
             addon_id=data.addon_id,
             commission_amount=data.commission_amount,
             commission_isPercentage=data.commission_isPercentage,
-            effective_from=data.effective_from,
+            effective_from=effective_from,
         ))
 
     def correct_commission(self, commission_id: int, commission_amount: int, commission_isPercentage: bool,
@@ -123,12 +130,29 @@ class AddonService:
 
         return self.commission_repo.update(corrected)
 
-    def get_current_commission(self, member_id: int, addon_id: int, current_user: User,
-                               at: Optional[datetime] = None) -> AddonCommission:
+    def delete_commission(self, commission_id: int, current_user: User) -> None:
+        """Delete a version. Appointment Add-ons keep their frozen commission."""
+        stored = self.commission_repo.get_by_id(commission_id)
+        if stored is None:
+            raise CommissionNotFound(f"Add-on commission {commission_id} does not exist")
+        self._get_for_admin(stored.addon_id, current_user)
+        self.commission_repo.delete(commission_id)
+
+    def get_commission_history(self, addon_id: int, member_id: int, current_user: User) -> List[AddonCommission]:
+        """Every version of the member on the add-on, future ones included, newest first."""
+        self._ensure_member_of_addon(addon_id, member_id, current_user)
+        history = self.commission_repo.get_history(member_id, addon_id)
+        return sorted(history, key=lambda version: version.effective_from, reverse=True)
+
+    def _ensure_member_of_addon(self, addon_id: int, member_id: int, current_user: User) -> None:
         addon = self._get_for_admin(addon_id, current_user)
         member = self.business_guard.ensure_member_exist(member_id=member_id)
         if member.business_id != addon.business_id:
             raise AddonError()
+
+    def get_current_commission(self, member_id: int, addon_id: int, current_user: User,
+                               at: Optional[datetime] = None) -> AddonCommission:
+        self._ensure_member_of_addon(addon_id, member_id, current_user)
         history = self.commission_repo.get_history(member_id, addon_id)
         return commission_in_effect(history, member_id, addon_id, at or datetime.now())
 
@@ -185,7 +209,7 @@ class AddonService:
 
     @staticmethod
     def _ensure_commission_valid(data: AddonCommission) -> None:
-        if data.commission_amount < 0 or (data.commission_isPercentage and data.commission_amount > 100):
+        if not is_valid_commission(data.commission_amount, data.commission_isPercentage):
             raise AddonError()
 
     def _ensure_type_not_locked(self, existing: Addon, changed: Addon) -> None:

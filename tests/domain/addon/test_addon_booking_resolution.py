@@ -75,7 +75,7 @@ def jotform_guard():
 @pytest.fixture
 def member_repo():
     repo = Mock()
-    repo.get_current_commission.return_value = MemberCommission(
+    repo.get_commission_at_date.return_value = MemberCommission(
         id=1, business_member_id=7, package_id=1, commission_amount=10, commission_isPercentage=True,
         effective_from=NOW)
     return repo

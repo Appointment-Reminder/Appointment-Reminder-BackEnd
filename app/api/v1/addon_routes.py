@@ -100,3 +100,17 @@ def get_member_addon_commission(addon_id: int, member_id: int, service: FromDish
                                 current_user: FromDishka[User]):
     """The member's commission in effect on the add-on. A flat 0 when the member has no row."""
     return service.get_current_commission(member_id=member_id, addon_id=addon_id, current_user=current_user)
+
+
+@addon_router.get("/addons/{addon_id}/members/{member_id}/commissions", response_model=List[AddonCommissionRead])
+def get_member_addon_commission_history(addon_id: int, member_id: int, service: FromDishka[AddonService],
+                                        current_user: FromDishka[User]):
+    """Every commission version of the member on the add-on, newest first. Owner and admin only."""
+    return service.get_commission_history(addon_id=addon_id, member_id=member_id, current_user=current_user)
+
+
+@addon_router.delete("/addons/commissions/{commission_id}", status_code=204)
+def delete_addon_commission(commission_id: int, service: FromDishka[AddonService],
+                            current_user: FromDishka[User]):
+    """Delete a commission version, owner and admin only. Booked add-ons keep their commission."""
+    service.delete_commission(commission_id=commission_id, current_user=current_user)

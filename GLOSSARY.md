@@ -37,7 +37,7 @@ An Add-on booked on one appointment, with a quantity (at least 1, always 1 if th
 _Avoid_: Booked extra
 
 **Commission**:
-The share of a Package's or Add-on's price earned by a business member, either a percentage or a flat amount, defined per member and per Package or Add-on. A missing commission means 0. It yields the Photographer Share of Shooting Income and Add-on Income, never of the deposit, which stays entirely with the business owner.
+The share of a Package's or Add-on's price earned by a business member, either a percentage or a flat amount, defined per member and per Package or Add-on. A missing commission means 0. It yields the Photographer Share of Shooting Income and Add-on Income, never of the deposit, which stays entirely with the business owner. Each version has an effective date: a Package's Commission applies to Appointments booked from that date, an Add-on's to Add-ons attached from that date.
 _Avoid_: Cut, fee
 
 **Commission Correction**:

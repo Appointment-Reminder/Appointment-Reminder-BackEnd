@@ -58,3 +58,9 @@ class SQLModelAddonCommissionRepositoryAdapter(AddonCommissionRepositoryPort):
         self.db.commit()
         self.db.refresh(row)
         return _to_domain(row)
+
+    def delete(self, commission_id: int) -> None:
+        row = self.db.get(AddonCommissionSQL, commission_id)
+        if row:
+            self.db.delete(row)
+            self.db.commit()

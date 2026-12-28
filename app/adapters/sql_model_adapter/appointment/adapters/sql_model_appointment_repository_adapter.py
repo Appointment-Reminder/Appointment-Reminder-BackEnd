@@ -115,6 +115,7 @@ class SQLModelAppointmentRepositoryAdapter(AppointmentRepositoryPort):
         row.price_at_booking = appointment.price_at_booking
         row.remaining_amount = appointment.remaining_amount
         row.commision_amount_at_booking = appointment.commission_amount_at_booking
+        row.commission_percent_at_booking = appointment.commission_percent_at_booking
         row.appointment_duration = appointment.appointment_duration
         row.member_id = appointment.member_id
         row.updated_at = datetime.now()
