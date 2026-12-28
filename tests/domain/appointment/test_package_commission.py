@@ -26,6 +26,7 @@ def member_repo():
     repo = Mock()
     repo.get_member_by_id.side_effect = lambda member_id: Mock(id=member_id, business_id=100)
     repo.get_commission_at_date.return_value = _version(20, True)
+    repo.get_member.return_value = Mock(id=1, role=MemberRole.OWNER)
     return repo
 
 
