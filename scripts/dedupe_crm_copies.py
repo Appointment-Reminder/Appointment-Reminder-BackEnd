@@ -19,7 +19,7 @@ from sqlmodel import Session, delete, select
 from import_crm_shares import Appointment, AppointmentAddon, UnresolvedAddon, engine, normalize_name
 
 CARRIED_FIELDS = ("form_id", "client_email", "client_phone", "referral_source", "appointment_location",
-                  "privacy_opt_out", "created_at")
+                  "privacy_opt_out", "booked_on", "created_at")
 
 
 def run(args) -> None:

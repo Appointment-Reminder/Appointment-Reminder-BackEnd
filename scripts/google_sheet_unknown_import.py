@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlmodel import Session, select
 
 
+from app.domain.core.paris_time import PARIS
 from app.adapters.sql_model_adapter.business.models.business import Business
 from app.adapters.sql_model_adapter.business.models.business_member import BusinessMember
 from app.adapters.sql_model_adapter.business.models.member_commission import MemberCommission
@@ -189,7 +190,7 @@ def main(path: str):
                 privacy_opt_out=None,
 
                 status = AppointmentStatus.NEEDS_ASSIGNMENT if needs_assignment else AppointmentStatus.PENDING,
-                booked_on=(parse_date(row["Submission Date"]) or datetime.now()).date(),
+                booked_on=(parse_date(row["Submission Date"]) or datetime.now(PARIS)).date(),
                 created_at=parse_date(row["Submission Date"]) or datetime.now(),
                 updated_at=datetime.now(),
             )

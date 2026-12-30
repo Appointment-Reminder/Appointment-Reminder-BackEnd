@@ -134,7 +134,7 @@ class AppointmentService:
 
         if appointment.booked_on is not None:
             if not is_admin:
-                raise AppointmentError()
+                raise AppointmentError("Only the owner or an admin can change the booked-on date")
             self._ensure_not_in_the_future(appointment.booked_on)
 
         if appointment.member_id is not None:

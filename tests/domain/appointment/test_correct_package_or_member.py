@@ -1,4 +1,4 @@
-"""Appointment Correction of the Package or member: recalculated from the rates in effect when it was booked."""
+"""Appointment Correction of the Package or member: Package rates of the booked-on date, Add-on rates of the session day."""
 from datetime import date, datetime
 
 import pytest
