@@ -85,7 +85,7 @@ class AddonBookingResolver:
             booked_addon_ids.add(addon.id)
 
             commission = None
-            if member_id is not None:
+            if member_id is not None and appointment_date is not None:
                 commission = commission_for_session(
                     self.commission_repo.get_history(member_id, addon.id), member_id, addon.id, appointment_date)
             resolution.lines.append(snapshot_appointment_addon(addon, price, commission))
