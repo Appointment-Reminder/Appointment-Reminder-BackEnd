@@ -1,5 +1,5 @@
 """Appointment Correction of the Package or member: recalculated from the rates in effect when it was booked."""
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -113,7 +113,7 @@ def test_a_package_or_member_of_another_business_is_refused(correct, world, book
 
 
 def test_completing_an_unresolved_booking_moves_it_to_pending(correct, world, platinum):
-    unresolved = world.appointment(status="needs_assignment", member_id=None, created_at=datetime(2026, 3, 1))
+    unresolved = world.appointment(status="needs_assignment", member_id=None, booked_on=date(2026, 3, 1))
 
     corrected = correct(unresolved, package_id=platinum.id, member_id=world.photographer.id)
 
@@ -142,3 +142,10 @@ def test_pricing_an_unpriced_package_calculates_the_commission(correct, world):
 
 def test_corrections_work_on_hosted_timestamps(hosted_timestamps, correct, platinum, album, booked):
     assert correct(booked, package_id=platinum.id).price_at_booking == 440
+
+
+def test_a_price_taking_effect_during_the_booked_on_day_applies(correct, world, booked):
+    later = world.package("Later", price=300, since=datetime(2026, 1, 1))
+    world.package_price(later, 360, since=datetime(2026, 3, 1, 18))
+
+    assert correct(booked, package_id=later.id).price_at_booking == 360

@@ -89,7 +89,7 @@ class SQLModelAppointmentRepositoryAdapter(AppointmentRepositoryPort):
         rows = self.db.exec(
             self._base_query()
             .where(AppointmentSQL.business_id == business_id)
-            .where(or_(AppointmentSQL.created_at.between(start, end),
+            .where(or_(AppointmentSQL.booked_on.between(start.date(), end.date()),
                        AppointmentSQL.appointment_date.between(start, end)))
         ).all()
         return [_to_domain(row) for row in rows]

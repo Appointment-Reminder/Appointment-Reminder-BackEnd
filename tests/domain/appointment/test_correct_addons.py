@@ -1,5 +1,5 @@
 """Appointment Correction of the Add-on lines: the given list is what the appointment carries afterwards."""
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -93,7 +93,7 @@ def test_typed_totals_override_the_lines(correct, booked, album):
 
 
 def test_an_unresolved_booking_can_be_priced_and_given_addons_at_once(correct, world, gold, drone):
-    unresolved = world.appointment(status="needs_assignment", created_at=datetime(2026, 3, 1))
+    unresolved = world.appointment(status="needs_assignment", booked_on=date(2026, 3, 1))
 
     corrected = correct(unresolved, package_id=gold.id, addons=[Line(drone.id)])
 

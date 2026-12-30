@@ -16,6 +16,7 @@ from app.domain.user.models.user import User
 
 NOW = datetime(2026, 10, 15, 12, 0)
 PERIOD = (date(2026, 10, 1), date(2026, 10, 31))
+ENTERED = datetime(2020, 1, 1)  # when rows were typed in; no figure reads it
 
 _ids = itertools.count(1)
 
@@ -31,7 +32,7 @@ def appointment(booked=datetime(2026, 10, 2, 10), on=datetime(2026, 10, 10, 10),
         remaining_amount=None if price is None else price - deposit,
         commission_percent_at_booking=None, commission_amount_at_booking=commission,
         appointment_date=on, appointment_location=None, appointment_duration=60, appointment_note=None,
-        number_of_persons=None, privacy_opt_out=None, status=status, booked_on=booked.date(), created_at=booked, updated_at=booked,
+        number_of_persons=None, privacy_opt_out=None, status=status, booked_on=booked.date(), created_at=ENTERED, updated_at=ENTERED,
         addons=list(addons),
     )
     values.update(overrides)
@@ -54,7 +55,7 @@ class FakeOverviewRead:
     def appointments_touching(self, business_id, start, end):
         naive = lambda moment: moment.replace(tzinfo=None)
         return [a for a in self.appointments if a.business_id == business_id and (
-            start <= naive(a.created_at) < end or start <= naive(a.appointment_date) < end)]
+            start.date() <= a.booked_on < end.date() or start <= naive(a.appointment_date) < end)]
 
     def package_labels(self, business_id):
         return self.packages

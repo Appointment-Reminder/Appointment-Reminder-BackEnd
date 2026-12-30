@@ -212,7 +212,7 @@ class BusinessOverviewService:
         t = _Totals()
         for a in appointments:
             status = AppointmentStatus(a.status)
-            if start <= _day(a.created_at) <= end:
+            if start <= a.booked_on <= end:
                 t.bookings += 1
                 if status in _INACTIVE:
                     t.lost += 1
@@ -241,7 +241,7 @@ class BusinessOverviewService:
     # BUSINESS VIEW
     def _business_figures(self, business_id: int, appointments: List[Appointment], t: _Totals, is_owner: bool,
                           start: date, end: date) -> BusinessFigures:
-        made = [a for a in appointments if _is_active(a) and start <= _day(a.created_at) <= end]
+        made = [a for a in appointments if _is_active(a) and start <= a.booked_on <= end]
         packages = self.read_repo.package_labels(business_id)
         addon_names = self.read_repo.addon_names(business_id)
 
@@ -357,9 +357,8 @@ class BusinessOverviewService:
             cursor = _next_bucket(cursor, group_by)
 
         for a in appointments:
-            booked = _day(a.created_at)
-            if start <= booked <= end:
-                buckets[_bucket_start(booked, group_by)].deposit_income += _deposit_income(a)
+            if start <= a.booked_on <= end:
+                buckets[_bucket_start(a.booked_on, group_by)].deposit_income += _deposit_income(a)
             shoot = _day(a.appointment_date)
             if start <= shoot <= end and _balance_is_due(a, now):
                 addons = _addons_total(a)

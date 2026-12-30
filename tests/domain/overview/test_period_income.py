@@ -1,7 +1,7 @@
 # tests/domain/overview/test_period_income.py
 """Income derived from frozen amounts, status and dates (ADR 0002), and who may ask."""
 import pytest
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus as S
 from app.domain.business.errors.business_errors import BusinessError, UnauthorizedBusinessAction
@@ -100,16 +100,9 @@ class TestPeriodDays:
 
         assert figures(overview).deposit_income == 50
 
-    def test_a_booking_just_after_midnight_paris_lands_on_the_paris_day(self, read, overview):
-        # 2026-10-31 23:30 UTC is 2026-11-01 00:30 in Paris (CET after the DST change on the 25th).
-        read.appointments = [appointment(booked=datetime(2026, 10, 31, 23, 30, tzinfo=timezone.utc))]
-
-        assert figures(overview).deposit_income == 0
-        assert figures(overview, period=(date(2026, 11, 1), date(2026, 11, 30))).deposit_income == 50
-
-    def test_the_first_day_starts_at_midnight_paris(self, read, overview):
-        # 2026-09-30 22:30 UTC is 2026-10-01 00:30 in Paris (CEST).
-        read.appointments = [appointment(booked=datetime(2026, 9, 30, 22, 30, tzinfo=timezone.utc))]
+    def test_the_first_day_is_included_and_the_days_around_the_period_are_not(self, read, overview):
+        read.appointments = [appointment(booked=datetime(2026, 10, 1)), appointment(booked=datetime(2026, 9, 30)),
+                             appointment(booked=datetime(2026, 11, 1))]
 
         assert figures(overview).deposit_income == 50
 

@@ -1,5 +1,5 @@
 """Appointment Correction through the appointment service, on the real test database."""
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -72,4 +72,4 @@ def gold(world):
 def booked(world, gold):
     """A completed booking: Package 200 (deposit 50), commission 80 for the photographer."""
     return world.booking(gold, status="completed", commision_amount_at_booking=80,
-                         commission_percent_at_booking=40, created_at=datetime(2026, 3, 1))
+                         commission_percent_at_booking=40, booked_on=date(2026, 3, 1))

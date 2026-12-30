@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import Iterable, Optional, Protocol, TypeVar
 
 from app.domain.core.paris_time import wall_clock
@@ -24,3 +24,8 @@ def in_effect_or_earliest(versions: Iterable[V], at: datetime) -> Optional[V]:
     versions = list(versions)
     return latest_in_effect(versions, at) or min(
         versions, key=lambda v: wall_clock(v.effective_from), default=None)
+
+
+def in_effect_on(versions: Iterable[V], day: date) -> Optional[V]:
+    """The version in effect on `day`, one taking effect during it included, else the earliest; None without any."""
+    return in_effect_or_earliest(versions, datetime.combine(day, time.max))

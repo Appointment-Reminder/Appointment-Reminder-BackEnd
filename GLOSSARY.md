@@ -45,7 +45,7 @@ Fixing a mistake in an existing Commission version in place, instead of adding a
 _Avoid_: Commission update (ambiguous with adding a new version)
 
 **Appointment Correction**:
-The owner or an admin fixing a mistake on one appointment (Package, price, deposit, commission, Add-ons or assigned member), whatever its status. Changing the Package or member recalculates amounts from the rates in effect when it was booked, unless an amount is typed in.
+The owner or an admin fixing a mistake on one appointment (Package, price, deposit, commission, Add-ons or assigned member), whatever its status. Changing the Package or member recalculates amounts from the rates in effect on its booked-on date (else the earliest), unless an amount is typed in.
 _Avoid_: Price Correction (that fixes a Package price version, and every appointment using it follows)
 
 **Unresolved Add-on**:
@@ -94,6 +94,10 @@ _Avoid_: Ticket, basket
 The percentage of the Appointment Value that goes to the photographer: the Photographer Share over the Appointment Values of the Appointments Made in the period, deposits included.
 _Avoid_: Commission rate (that is the configured Commission), effective rate
 
+**Booked-on Date**:
+The day the client made the booking, as opposed to the shoot date. It dates the Deposit Income and Appointment Booked, and can be corrected by the owner or an admin; changing it recalculates nothing.
+_Avoid_: Creation date, submission date (when the row was entered, or when the Submission was sent)
+
 **Appointment Booked**:
-An active appointment created in the period, whatever its shoot date. Canceled and refunded bookings are not counted.
+An active appointment whose booked-on date falls in the period, whatever its shoot date. Canceled and refunded bookings are not counted.
 _Avoid_: Reservation
