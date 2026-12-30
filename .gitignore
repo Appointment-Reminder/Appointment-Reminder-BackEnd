@@ -83,6 +83,8 @@ docker-compose.override.yml
 /scripts/appointments.xlsx
 /scripts/crmAddOns.json
 /scripts/crmAppointment.json
+/scripts/missing_appointments.json
+/scripts/appointments_date_to_check.json
 
 # Database dumps
 *.sql
