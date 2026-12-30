@@ -105,6 +105,7 @@ def main(path: str):
                 privacy_opt_out=None,
 
                 status="confirmed",
+                booked_on=(parse_date(row["Submission Date"]) or datetime.now()).date(),
                 created_at=parse_date(row["Submission Date"]) or datetime.now(),
                 updated_at=datetime.now(),
             )

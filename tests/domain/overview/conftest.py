@@ -31,7 +31,7 @@ def appointment(booked=datetime(2026, 10, 2, 10), on=datetime(2026, 10, 10, 10),
         remaining_amount=None if price is None else price - deposit,
         commission_percent_at_booking=None, commission_amount_at_booking=commission,
         appointment_date=on, appointment_location=None, appointment_duration=60, appointment_note=None,
-        number_of_persons=None, privacy_opt_out=None, status=status, created_at=booked, updated_at=booked,
+        number_of_persons=None, privacy_opt_out=None, status=status, booked_on=booked.date(), created_at=booked, updated_at=booked,
         addons=list(addons),
     )
     values.update(overrides)

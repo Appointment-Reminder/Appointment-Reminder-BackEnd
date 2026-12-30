@@ -290,7 +290,7 @@ class BookingImportService:
             appointment_duration=int(_amount(row.duration, "duration")),
             appointment_note=None, number_of_persons=None, privacy_opt_out=None,
             status=status,
-            created_at=submitted, updated_at=now,
+            booked_on=submitted.date(), created_at=submitted, updated_at=now,
         )
         for line in lines:
             fold_in_addon(appointment, line)

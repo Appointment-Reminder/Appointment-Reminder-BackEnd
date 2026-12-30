@@ -7,3 +7,11 @@ class AppointmentError(DomainError):
 
 class InvalidCorrection(AppointmentError):
     """The correction asks for something impossible: nothing is changed."""
+
+
+class InvalidBookedOn(AppointmentError):
+    """The booked-on date is in the future."""
+
+
+class InvalidPackagePrice(AppointmentError):
+    """The price is not one of the chosen Package."""

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -45,6 +45,7 @@ class Appointment:
 
     status: AppointmentStatus
 
+    booked_on: date  # the day the client made the booking; created_at is when the row was entered
     created_at: datetime
     updated_at: datetime
 

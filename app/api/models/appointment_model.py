@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from datetime import datetime
+from datetime import date, datetime
 from typing import List, Optional
 
 from app.api.models.addon.appointment_addon_model import AppointmentAddonRead, UnresolvedAddonRead
@@ -27,6 +27,7 @@ class AppointmentCreate(BaseModel):
     commission_percent_at_booking: Optional[float]
     commission_amount_at_booking: Optional[float]
 
+    booked_on: Optional[date] = None  # today in Paris when left out
 
     @field_validator("business_id")
     @classmethod
@@ -73,6 +74,7 @@ class AppointmentRead(BaseModel):
     unresolved_addons: List[UnresolvedAddonRead] = []
 
     status: str
+    booked_on: date
     created_at: datetime
     updated_at: datetime
 
@@ -93,6 +95,8 @@ class AppointmentUpdate(BaseModel):
     privacy_opt_out: Optional[str] = None
 
     member_id: Optional[int] = None
+
+    booked_on: Optional[date] = None  # owner or admin only
 
 class AddonLineCorrectionRequest(BaseModel):
     addon_id: int

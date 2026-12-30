@@ -1,10 +1,11 @@
-import datetime
+from datetime import date, datetime
 from typing import List, Optional
 
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
 from app.domain.addon.service.appointment_addon_hydration import attach_addons
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
-from app.domain.appointment.errors.appointment_error import AppointmentError
+from app.domain.appointment.errors.appointment_error import (
+    AppointmentError, InvalidBookedOn, InvalidPackagePrice)
 from app.domain.appointment.models.appointment_correction import AppointmentCorrection
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentEvent, AppointmentStatus
@@ -13,6 +14,8 @@ from app.domain.appointment.service.appointment_corrector import AppointmentCorr
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.core.paris_time import paris_today
+from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
 from app.domain.user.models.user import User
 
 
@@ -24,6 +27,7 @@ class AppointmentService:
                  appointment_addon_repo: AppointmentAddonRepositoryPort,
                  appointment_addon_service: AppointmentAddonService,
                  appointment_corrector: AppointmentCorrector,
+                 package_price_repo: PackagePriceRepositoryPort,
                  ):
         self.appointment_repo = appointment_repo
         self.business_member_repo = business_member_repo
@@ -31,6 +35,7 @@ class AppointmentService:
         self.appointment_addon_repo = appointment_addon_repo
         self.appointment_addon_service = appointment_addon_service
         self.appointment_corrector = appointment_corrector
+        self.package_price_repo = package_price_repo
 
     def _with_addons(self, appointments: List[Appointment]) -> List[Appointment]:
         return attach_addons(appointments, self.appointment_addon_repo)
@@ -51,18 +56,33 @@ class AppointmentService:
             if not m or m.business_id != appointment.business_id:
                 raise AppointmentError()
 
+        if appointment.package_price_id is not None:
+            self._ensure_price_of_package(appointment.package_price_id, appointment.package_id)
+        booked_on = appointment.booked_on or paris_today()
+        self._ensure_not_in_the_future(booked_on)
+
         now = datetime.now()
         entity = Appointment(
             id=None, form_id=None, referral_source=None,
             appointment_location=None, appointment_duration=None, appointment_note=None,
             number_of_persons=None, privacy_opt_out=None,
-            status=AppointmentStatus.NEW, created_at=now, updated_at=now,
-            **appointment.model_dump(),
+            status=AppointmentStatus.NEW, booked_on=booked_on, created_at=now, updated_at=now,
+            **appointment.model_dump(exclude={"booked_on"}),
         )
         entity.handle(AppointmentEvent.CREATE)
         if entity.member_id is not None:
             entity.handle(AppointmentEvent.ASSIGN)
         return self.appointment_repo.create(entity)
+
+    @staticmethod
+    def _ensure_not_in_the_future(booked_on: date) -> None:
+        if booked_on > paris_today():
+            raise InvalidBookedOn("The booked-on date cannot be in the future")
+
+    def _ensure_price_of_package(self, package_price_id: int, package_id: Optional[int]) -> None:
+        price = self.package_price_repo.get_package_price(package_price_id)
+        if price is None or price.package_id != package_id:
+            raise InvalidPackagePrice("This price is not one of the Package")
 
     def get_assigned_appointments(self, current_user: User) -> List[Appointment]:
         result = []
@@ -111,6 +131,11 @@ class AppointmentService:
         is_admin = member.role in (MemberRole.OWNER, MemberRole.ADMIN)
         if not (is_admin or found.member_id == member.id):
             raise AppointmentError()
+
+        if appointment.booked_on is not None:
+            if not is_admin:
+                raise AppointmentError()
+            self._ensure_not_in_the_future(appointment.booked_on)
 
         if appointment.member_id is not None:
             if not is_admin:

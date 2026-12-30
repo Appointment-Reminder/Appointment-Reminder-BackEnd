@@ -14,6 +14,7 @@ from app.domain.appointment.models.appointment_state_machine import AppointmentS
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
+from app.domain.core.paris_time import paris_today
 from app.domain.package.guard.package_guard import PackageGuard
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
 
@@ -98,6 +99,7 @@ class JotformWebhookService:
             privacy_opt_out = resolved.get("privacy_opt_out") or "",
 
             status=AppointmentStatus.NEW,
+            booked_on=paris_today(),
             created_at=datetime.now(),
             updated_at=datetime.now(),
         )

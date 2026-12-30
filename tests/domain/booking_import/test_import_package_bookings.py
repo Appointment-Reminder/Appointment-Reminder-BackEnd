@@ -1,5 +1,5 @@
 """Importing Package bookings from the sheet."""
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -102,3 +102,10 @@ def test_a_photographer_mapping_to_another_business_stops_the_run(db_session, wo
     with pytest.raises(ImportSetupError):
         booking_import_service(db_session).import_rows(world.business.id, {"Paula Photo": 999999}, [row()], commit=True)
     assert saved() == []
+
+
+def test_the_booked_on_date_is_the_sheets_submission_date(run, saved):
+    run(row(submission_date=datetime(2026, 3, 1, 23, 30)))
+
+    [appointment] = saved()
+    assert appointment.booked_on == date(2026, 3, 1)

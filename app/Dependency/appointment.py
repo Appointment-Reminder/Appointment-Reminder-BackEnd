@@ -57,7 +57,8 @@ class AppointmentProvider(Provider):
                                 business_guard: BusinessGuard,
                                 appointment_addon_repo: AppointmentAddonRepositoryPort,
                                 appointment_addon_service: AppointmentAddonService,
-                                appointment_corrector: AppointmentCorrector) -> AppointmentService:
+                                appointment_corrector: AppointmentCorrector,
+                                package_price_repo: PackagePriceRepositoryPort) -> AppointmentService:
         return AppointmentService(
             appointment_repo=appointment_repo,
             business_member_repo=business_member_repo,
@@ -65,4 +66,5 @@ class AppointmentProvider(Provider):
             appointment_addon_repo=appointment_addon_repo,
             appointment_addon_service=appointment_addon_service,
             appointment_corrector=appointment_corrector,
+            package_price_repo=package_price_repo,
         )

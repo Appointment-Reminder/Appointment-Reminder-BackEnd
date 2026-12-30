@@ -2,6 +2,7 @@
 from unittest.mock import Mock
 
 from app.api.models.appointment_model import AppointmentRead
+from app.domain.core.paris_time import paris_today
 from app.domain.user.models.user import User
 from tests.services import appointment_addon_service, appointment_service, webhook_service
 
@@ -72,7 +73,8 @@ def test_an_unpriced_appointment_can_be_given_a_member_and_listed(db_session, wo
 
     update = Mock(member_id=world.photographer.id, client_first_name="Augusta", client_last_name=None,
                   client_email=None, client_phone=None, appointment_date=None, appointment_location=None,
-                  appointment_duration=None, appointment_note=None, number_of_persons=None, privacy_opt_out=None)
+                  appointment_duration=None, appointment_note=None, number_of_persons=None, privacy_opt_out=None,
+                  booked_on=None)
     updated = service.update_single_appointment(world.business.id, saved.id, update, owner)
 
     assert updated.member_id == world.photographer.id and updated.client_first_name == "Augusta"
@@ -90,3 +92,9 @@ def test_an_addon_cannot_be_added_to_an_unpriced_appointment(db_session, world):
 
     with pytest.raises(AppointmentNotPriced):
         appointment_addon_service(db_session).add_addon(world.business.id, saved.id, addon.id, 1, owner)
+
+
+def test_a_submission_is_booked_on_the_day_it_arrives(db_session, world):
+    saved = _submit(db_session, world, world.jotform_form(), package="No such package")
+
+    assert AppointmentRead.model_validate(saved).booked_on == paris_today()

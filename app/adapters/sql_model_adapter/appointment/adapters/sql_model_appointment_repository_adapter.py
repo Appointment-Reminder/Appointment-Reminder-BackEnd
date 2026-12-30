@@ -72,6 +72,7 @@ class SQLModelAppointmentRepositoryAdapter(AppointmentRepositoryPort):
             privacy_opt_out = appointment.privacy_opt_out,
 
             status = appointment.status,
+            booked_on = appointment.booked_on,
             created_at = appointment.created_at,
             updated_at = appointment.updated_at,
         )
