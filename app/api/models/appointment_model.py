@@ -1,9 +1,10 @@
-from pydantic import BaseModel, EmailStr, field_validator
-from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from datetime import date, datetime
 from typing import List, Optional
 
 from app.api.models.addon.appointment_addon_model import AppointmentAddonRead, UnresolvedAddonRead
 from app.api.models.userModel import UserRead
+from app.domain.appointment.models.appointment_correction import AddonLineCorrection, AppointmentCorrection
 
 
 class AppointmentCreate(BaseModel):
@@ -26,6 +27,7 @@ class AppointmentCreate(BaseModel):
     commission_percent_at_booking: Optional[float]
     commission_amount_at_booking: Optional[float]
 
+    booked_on: Optional[date] = None  # today in Paris when left out
 
     @field_validator("business_id")
     @classmethod
@@ -52,7 +54,7 @@ class AppointmentRead(BaseModel):
     client_last_name: str
     client_phone: Optional[str]
     client_email: Optional[str]
-    referral_source: Optional[datetime]
+    referral_source: Optional[str]
 
     # PRICE
     price_at_booking: Optional[float]
@@ -72,6 +74,7 @@ class AppointmentRead(BaseModel):
     unresolved_addons: List[UnresolvedAddonRead] = []
 
     status: str
+    booked_on: date
     created_at: datetime
     updated_at: datetime
 
@@ -92,4 +95,27 @@ class AppointmentUpdate(BaseModel):
     privacy_opt_out: Optional[str] = None
 
     member_id: Optional[int] = None
+
+    booked_on: Optional[date] = None  # owner or admin only
+
+class AddonLineCorrectionRequest(BaseModel):
+    addon_id: int
+    quantity: Optional[int] = Field(None, ge=1)
+    unit_price: Optional[float] = Field(None, ge=0)
+    unit_commission_amount: Optional[float] = Field(None, ge=0)
+
+class AppointmentCorrectionRequest(BaseModel):
+    """Appointment Correction: every field is optional. Totals include Add-ons; `addons` is the whole set."""
+    package_id: Optional[int] = None
+    member_id: Optional[int] = None
+    total_price: Optional[float] = Field(None, ge=0)
+    deposit_amount: Optional[float] = Field(None, ge=0)
+    commission_amount: Optional[float] = Field(None, ge=0)
+    addons: Optional[List[AddonLineCorrectionRequest]] = None
+
+    def to_domain(self) -> AppointmentCorrection:
+        data = self.model_dump()
+        if data["addons"] is not None:
+            data["addons"] = [AddonLineCorrection(**line) for line in data["addons"]]
+        return AppointmentCorrection(**data)
 

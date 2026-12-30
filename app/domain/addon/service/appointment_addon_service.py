@@ -5,8 +5,8 @@ from app.domain.addon.errors.addon_errors import (
     AddonError, AppointmentAddonsLocked, AppointmentNotPriced, NoAddonPriceInEffect)
 from app.domain.addon.guard.addon_guard import AddonGuard
 from app.domain.addon.models.addon import Addon
-from app.domain.addon.models.addon_commission import commission_in_effect
-from app.domain.addon.models.addon_price import price_in_effect
+from app.domain.addon.models.addon_commission import commission_for_session
+from app.domain.addon.models.addon_price import price_for_session
 from app.domain.addon.models.appointment_addon import (
     AppointmentAddon, snapshot_appointment_addon, with_commission, with_quantity,
 )
@@ -92,7 +92,7 @@ class AppointmentAddonService:
         """Make the appointment carry exactly the desired (addon_id, quantity) set, all or nothing.
 
         Lines already booked keep their frozen price and commission (only the quantity moves), new ones are frozen
-        now, missing ones are removed. Everything is checked before anything is written, then written in one go.
+        at the session day's rates, missing ones are removed. Everything is checked before anything is written, then written in one go.
         """
         appointment = self._load_editable(business_id, appointment_id, current_user)
         addon_ids = [addon_id for addon_id, _ in desired]
@@ -127,7 +127,7 @@ class AppointmentAddonService:
 
     def resolve_unresolved_addon(self, business_id: int, appointment_id: int, unresolved_id: int, addon_id: int,
                            current_user: User, quantity: int = 1) -> Appointment:
-        """Book the picked Add-on for an Unresolved Add-on, at today's price and the assigned member's commission."""
+        """Book the picked Add-on for an Unresolved Add-on, at the session day's price and Commission."""
         appointment = self._load_editable(business_id, appointment_id, current_user)
         unresolved = self.appointment_addon_repo.get_unresolved_addon(unresolved_id)
         if unresolved is None or unresolved.appointment_id != appointment_id or unresolved.is_resolved:
@@ -144,12 +144,11 @@ class AppointmentAddonService:
                       package_version: Optional[MemberCommission]) -> Appointment:
         """Make the member the commission recipient.
 
-        The Package earns `package_version` (the member's one in effect when the appointment was booked), each
-        Appointment Add-on the member's commission now.
+        The Package earns `package_version` (the member's one in effect on the booked-on date), each
+        Appointment Add-on the member's Commission of the session day.
         """
         if appointment.member_id == member_id:
             return appointment
-        now = self.clock()
         appointment.member_id = member_id
         lines = self.appointment_addon_repo.list_for_appointment(appointment.id)
 
@@ -160,8 +159,9 @@ class AppointmentAddonService:
             percent, total = package_commission(package_version, package_price)
 
         for line in lines:
-            commission = commission_in_effect(
-                self.commission_repo.get_history(member_id, line.addon_id), member_id, line.addon_id, now)
+            commission = commission_for_session(
+                self.commission_repo.get_history(member_id, line.addon_id), member_id, line.addon_id,
+                appointment.appointment_date)
             updated = self._recommission(line, commission)
             total = round((total or 0) + updated.commission_total, 2)
 
@@ -244,16 +244,16 @@ class AppointmentAddonService:
 
     def _snapshot(self, appointment: Appointment, addon: Addon, quantity: int,
                   raw_label: Optional[str] = None) -> AppointmentAddon:
-        """Freeze the price and the assigned member's commission as they are now."""
-        now = self.clock()
-        price = price_in_effect(self.price_repo.get_history(addon.id), now)
+        """Freeze the price and the assigned member's commission of the session day."""
+        price = price_for_session(self.price_repo.get_history(addon.id), appointment.appointment_date)
         if price is None:
             raise NoAddonPriceInEffect()
 
         commission = None
         if appointment.member_id is not None:
-            commission = commission_in_effect(
-                self.commission_repo.get_history(appointment.member_id, addon.id), appointment.member_id, addon.id, now)
+            commission = commission_for_session(
+                self.commission_repo.get_history(appointment.member_id, addon.id), appointment.member_id, addon.id,
+                appointment.appointment_date)
         return snapshot_appointment_addon(addon, price, commission, quantity=quantity, raw_label=raw_label)
 
     def _save(self, appointment: Appointment) -> Appointment:

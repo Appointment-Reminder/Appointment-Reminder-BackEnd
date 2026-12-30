@@ -1,6 +1,6 @@
 # tests/domain/appointment/test_appointment_service_addons.py
 import pytest
-from datetime import datetime
+from datetime import date, datetime
 from unittest.mock import Mock
 
 from app.domain.addon.models.appointment_addon import AppointmentAddon
@@ -19,7 +19,7 @@ def _appointment(id):
         commission_percent_at_booking=None, commission_amount_at_booking=None,
         appointment_date=datetime(2026, 10, 4), appointment_location=None, appointment_duration=60,
         appointment_note=None, number_of_persons=None, privacy_opt_out=None,
-        status=AppointmentStatus.PENDING, created_at=datetime(2026, 10, 1), updated_at=datetime(2026, 10, 1),
+        status=AppointmentStatus.PENDING, booked_on=date(2026, 10, 1), created_at=datetime(2026, 10, 1), updated_at=datetime(2026, 10, 1),
     )
 
 
@@ -45,7 +45,8 @@ def service(appointment_repo, addon_repo):
     business_guard.ensure_is_a_member.return_value = Mock(id=7, role=MemberRole.OWNER)
     return AppointmentService(
         appointment_repo=appointment_repo, business_member_repo=Mock(), business_guard=business_guard,
-        appointment_addon_repo=addon_repo, appointment_addon_service=Mock(),
+        appointment_addon_repo=addon_repo, appointment_addon_service=Mock(), appointment_corrector=Mock(),
+        package_price_repo=Mock(),
     )
 
 
@@ -92,18 +93,19 @@ class TestAddonCommissionFollowsTheAssignedMember:
         appointment_repo.update_status.side_effect = lambda a: a
         return AppointmentService(
             appointment_repo=appointment_repo, business_member_repo=member_repo, business_guard=business_guard,
-            appointment_addon_repo=addon_repo, appointment_addon_service=addon_service,
+            appointment_addon_repo=addon_repo, appointment_addon_service=addon_service, appointment_corrector=Mock(),
+        package_price_repo=Mock(),
         )
 
     def test_assigning_another_member_recomputes_the_addon_commission(self, member_service, addon_service):
-        member_service.update_single_appointment(100, 1, Mock(member_id=8), Mock(id=9))
+        member_service.update_single_appointment(100, 1, Mock(member_id=8, booked_on=None), Mock(id=9))
 
         addon_service.assign_member.assert_called_once()
         found, member_id, _ = addon_service.assign_member.call_args.args
         assert (found.id, member_id) == (1, 8)
 
     def test_an_update_without_a_member_changes_nothing(self, member_service, addon_service):
-        member_service.update_single_appointment(100, 1, Mock(member_id=None), Mock(id=9))
+        member_service.update_single_appointment(100, 1, Mock(member_id=None, booked_on=None), Mock(id=9))
 
         addon_service.assign_member.assert_not_called()
 

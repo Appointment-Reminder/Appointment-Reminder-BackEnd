@@ -50,7 +50,7 @@ def resolve_booking_context(
     price_repo: PackagePriceRepositoryPort,
     addon_labels: Union[None, str, Iterable[str]] = None,
     addon_resolver: Optional[AddonBookingResolver] = None,
-    now: Optional[datetime] = None,
+    appointment_date: Optional[datetime] = None,
 ) -> ResolvedBookingContext:
     """Resolve the Package, member, price and commission, then the submitted Add-ons.
 
@@ -58,7 +58,7 @@ def resolve_booking_context(
     """
     booking = _resolve_package_context(
         business_id, form_id, package_alias_raw, package_guard, jotform_guard, member_repo, price_repo,
-        at=now or datetime.now())
+        at=datetime.now())
     if addon_resolver is None:
         return booking
     if booking.price_at_booking is None:
@@ -68,7 +68,7 @@ def resolve_booking_context(
 
     resolution = addon_resolver.resolve(
         business_id=business_id, category_id=booking.category_id, member_id=booking.member_id,
-        labels=addon_labels, at=now,
+        labels=addon_labels, appointment_date=appointment_date,
     )
     booking.addons = resolution.lines
     booking.unresolved_addon_labels = resolution.unresolved_labels
@@ -88,50 +88,36 @@ def _resolve_package_context(
     price_repo: PackagePriceRepositoryPort,
     at: datetime,
 ) -> ResolvedBookingContext:
+    """Each of Package, price and member is kept when it resolves, even if another one does not."""
+    booking = ResolvedBookingContext(
+        package_id=None, package_duration=0, category_id=None, member_id=None, package_price_id=None,
+        price_at_booking=None, deposit_amount=None, remaining_amount=None,
+        commission_percent_at_booking=None, commission_amount_at_booking=None,
+        fully_resolved=False,
+    )
 
     package = package_guard.resolve_package_by_submission_alias(business_id, package_alias_raw)
-    print(f" package : {package}")
     if package is None:
-        return ResolvedBookingContext(
-            package_id=None, package_duration= 0 ,category_id=None, member_id=None, package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+        return booking
+    booking.package_id = package.id
+    booking.package_duration = package.package_duration
+    booking.category_id = package.category_id
 
     assignment = jotform_guard.resolve_assignment_or_unknown(form_id, package.category_id)
-    if assignment is None:
-        return ResolvedBookingContext(
-            package_id=package.id, package_duration= package.package_duration, category_id=package.category_id, member_id=None, package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+    if assignment is not None:
+        booking.member_id = assignment.business_member_id
 
     current_price = price_repo.get_current_price(package.id)
     if current_price is None:
-        return ResolvedBookingContext(
-            package_id=package.id, package_duration= package.package_duration, category_id=package.category_id, member_id=assignment.business_member_id,
-            package_price_id=None,
-            price_at_booking=None, deposit_amount=None, remaining_amount=None,
-            commission_percent_at_booking=None, commission_amount_at_booking=None,
-            fully_resolved=False,
-        )
+        return booking
+    booking.package_price_id = current_price.id
+    booking.price_at_booking = float(current_price.total_price)
+    booking.deposit_amount = float(current_price.deposit_amount)
+    booking.remaining_amount = float(current_price.remaining_amount)
 
-    commission_percent, commission_amount = package_commission(
-        member_repo.get_commission_at_date(assignment.business_member_id, package.id, at),
-        current_price.total_price)
-
-    return ResolvedBookingContext(
-        package_id=package.id,
-        package_duration= package.package_duration,
-        category_id=package.category_id,
-        member_id=assignment.business_member_id,
-        package_price_id=current_price.id,
-        price_at_booking=float(current_price.total_price),
-        deposit_amount=float(current_price.deposit_amount),
-        remaining_amount=float(current_price.remaining_amount),
-        commission_percent_at_booking=commission_percent,
-        commission_amount_at_booking=commission_amount,
-        fully_resolved=True,
-    )
+    if booking.member_id is None:
+        return booking
+    booking.fully_resolved = True
+    booking.commission_percent_at_booking, booking.commission_amount_at_booking = package_commission(
+        member_repo.get_commission_at_date(booking.member_id, package.id, at), current_price.total_price)
+    return booking

@@ -33,7 +33,7 @@ The single amount charged for an Add-on from an effective date onward. It has no
 _Avoid_: Add-on fee
 
 **Appointment Add-on**:
-An Add-on booked on one appointment, with a quantity (at least 1, always 1 if the Add-on has no quantity) and the price and commission frozen at the time it was booked. An appointment holds at most one per Add-on.
+An Add-on booked on one appointment, with a quantity (at least 1, always 1 if the Add-on has no quantity) and a price and commission frozen when it is put on the appointment: those in effect on the session day, else the earliest ones. Moving the session or editing the price list does not change them; an Appointment Correction does, by hand. An appointment holds at most one per Add-on.
 _Avoid_: Booked extra
 
 **Commission**:
@@ -41,11 +41,19 @@ The share of a Package's or Add-on's price earned by a business member, either a
 _Avoid_: Cut, fee
 
 **Commission Correction**:
-Fixing a mistake in an existing Commission version in place, instead of adding a new dated version. It only affects bookings made afterwards: Appointment Add-ons keep the commission frozen when they were booked.
+Fixing a mistake in an existing Commission version in place, instead of adding a new dated version. It only affects bookings made afterwards: Appointment Add-ons keep the commission already frozen on them.
 _Avoid_: Commission update (ambiguous with adding a new version)
+
+**Appointment Correction**:
+The owner or an admin fixing a mistake on one appointment (Package, price, deposit, commission, Add-ons or assigned member), whatever its status. Changing the Package or member recalculates amounts unless an amount is typed in: Package rates are those in effect on the booked-on date, Add-on rates those of the session day, else the earliest.
+_Avoid_: Price Correction (that fixes a Package price version, and every appointment using it follows)
 
 **Unresolved Add-on**:
 An Add-on label from a Jotform submission that matched no Add-on Alias. It is kept on the appointment and flagged for manual resolution without blocking the Package booking.
+
+**Submission**:
+One filled-in Jotform form, as listed in the Jotform inbox. It describes one booking.
+_Avoid_: Response, entry, inbox item
 
 **Income**:
 What an appointment brings in, split into three categories: Deposit Income, Shooting Income and Add-on Income. Payments are not tracked: income is derived from the appointment's amounts and status. Each category is itself split into an Owner Share and a Photographer Share.
@@ -86,6 +94,10 @@ _Avoid_: Ticket, basket
 The percentage of the Appointment Value that goes to the photographer: the Photographer Share over the Appointment Values of the Appointments Made in the period, deposits included.
 _Avoid_: Commission rate (that is the configured Commission), effective rate
 
+**Booked-on Date**:
+The day the client made the booking, as opposed to the shoot date. It dates the Deposit Income and Appointment Booked, and can be corrected by the owner or an admin; changing it recalculates nothing.
+_Avoid_: Creation date, submission date (when the row was entered, or when the Submission was sent)
+
 **Appointment Booked**:
-An active appointment created in the period, whatever its shoot date. Canceled and refunded bookings are not counted.
+An active appointment whose booked-on date falls in the period, whatever its shoot date. Canceled and refunded bookings are not counted.
 _Avoid_: Reservation

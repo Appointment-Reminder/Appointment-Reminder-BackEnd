@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from app.api.models.appointment_model import AppointmentCreate
+from app.domain.addon.models.effective import end_of_day
 from app.domain.addon.models.appointment_addon import AppointmentAddon
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.models.appointment_model import Appointment
@@ -12,8 +13,10 @@ from app.domain.appointment.models.appointment_state_machine import AppointmentE
 from app.domain.appointment.service.appointment_service import AppointmentService
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.models.member_commission import MemberCommission
+from app.domain.core.paris_time import paris_today
 
 BOOKED = datetime(2026, 9, 15, 10, 0)
+ENTERED = datetime(2026, 11, 1)  # when the row was typed in; no rate is read from it
 
 
 def _version(amount, pct):
@@ -48,7 +51,7 @@ def _appointment(**overrides):
         commission_percent_at_booking=10.0, commission_amount_at_booking=50.0,
         appointment_date=datetime(2026, 12, 1), appointment_location=None, appointment_duration=60,
         appointment_note=None, number_of_persons=None, privacy_opt_out=None,
-        status=AppointmentStatus.PENDING, created_at=BOOKED, updated_at=BOOKED,
+        status=AppointmentStatus.PENDING, booked_on=BOOKED.date(), created_at=ENTERED, updated_at=ENTERED,
     )
     values.update(overrides)
     return Appointment(**values)
@@ -74,7 +77,8 @@ def service(appointment_repo, member_repo, lines):
     )
     return AppointmentService(
         appointment_repo=appointment_repo, business_member_repo=member_repo, business_guard=guard,
-        appointment_addon_repo=lines, appointment_addon_service=addon_service,
+        appointment_addon_repo=lines, appointment_addon_service=addon_service, appointment_corrector=Mock(),
+        package_price_repo=Mock(**{"get_package_price.return_value.package_id": 1}),
     )
 
 
@@ -95,7 +99,7 @@ class TestManualBooking:
         assert _book(service) == (20.0, 100.0)
         member_id, package_id, at = member_repo.get_commission_at_date.call_args.args
         assert (member_id, package_id) == (8, 1)
-        assert abs((datetime.now() - at).total_seconds()) < 60
+        assert at == end_of_day(paris_today())
 
     def test_a_flat_amount_is_taken_as_is(self, service, member_repo):
         member_repo.get_commission_at_date.return_value = _version(75, False)
@@ -107,7 +111,9 @@ class TestManualBooking:
 
     @pytest.mark.parametrize("missing", ["member_id", "package_id", "price_at_booking"])
     def test_no_member_package_or_price_gives_no_commission(self, service, missing):
-        assert _book(service, **{missing: None}) == (None, None)
+        # without a Package there is no price of it to send either
+        without = {missing: None, **({"package_price_id": None} if missing == "package_id" else {})}
+        assert _book(service, **without) == (None, None)
 
 
 def _line(price_total=100.0, commission_total=15.0):
@@ -118,7 +124,7 @@ def _line(price_total=100.0, commission_total=15.0):
 
 def _reassign(service, appointment_repo, appointment, member_id=8):
     appointment_repo.get_appointment_by_id.return_value = appointment
-    service.update_single_appointment(100, 1, Mock(member_id=member_id), Mock(id=9))
+    service.update_single_appointment(100, 1, Mock(member_id=member_id, booked_on=None, appointment_date=None), Mock(id=9))
     return appointment.commission_percent_at_booking, appointment.commission_amount_at_booking
 
 
@@ -128,7 +134,7 @@ class TestReassignment:
         appointment = _appointment()
 
         assert _reassign(service, appointment_repo, appointment) == (20.0, 100.0)
-        member_repo.get_commission_at_date.assert_called_once_with(8, 1, BOOKED)
+        member_repo.get_commission_at_date.assert_called_once_with(8, 1, end_of_day(BOOKED.date()))
         appointment_repo.update_totals.assert_called_once_with(appointment)
 
     def test_the_total_adds_the_addon_commissions_and_the_percentage_skips_addons(

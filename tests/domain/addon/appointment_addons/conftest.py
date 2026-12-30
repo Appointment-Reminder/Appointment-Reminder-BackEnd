@@ -110,7 +110,7 @@ def _appointment(status=AppointmentStatus.PENDING, member_id=7, **overrides):
         commission_percent_at_booking=10.0, commission_amount_at_booking=50.0,
         appointment_date=datetime(2026, 12, 1), appointment_location=None, appointment_duration=60,
         appointment_note=None, number_of_persons=None, privacy_opt_out=None,
-        status=status, created_at=NOW, updated_at=NOW,
+        status=status, booked_on=NOW.date(), created_at=NOW, updated_at=NOW,
     )
     values.update(overrides)
     return Appointment(**values)

@@ -13,3 +13,4 @@ passlib
 bcrypt<4.1
 PyJWT
 tzdata
+openpyxl

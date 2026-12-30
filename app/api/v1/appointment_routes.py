@@ -4,7 +4,8 @@ from typing import Optional, List
 
 from app.api.models.addon.appointment_addon_model import (
     AppointmentAddonCreate, AppointmentAddonQuantityUpdate, UnresolvedAddonResolve)
-from app.api.models.appointment_model import AppointmentRead, AppointmentCreate, AppointmentUpdate
+from app.api.models.appointment_model import (
+    AppointmentRead, AppointmentCreate, AppointmentUpdate, AppointmentCorrectionRequest)
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
 from app.domain.appointment.models.appointment_state_machine import AppointmentEvent
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
@@ -85,6 +86,13 @@ def update_single_appointment(
         appointment_id = appointment_id,
         appointment=appointment_data,
     )
+
+@appointment_router.patch("/business/{business_id}/appointments/{appointment_id}/correction",
+                          response_model=AppointmentRead)
+def correct_appointment(business_id: int, appointment_id: int, data: AppointmentCorrectionRequest,
+                        service: FromDishka[AppointmentService], current_user: FromDishka[User]):
+    """Appointment Correction, for the owner or an admin: fix mistakes whatever the status."""
+    return service.correct(business_id, appointment_id, data.to_domain(), current_user)
 
 @appointment_router.post("/business/{business_id}/appointments/{appointment_id}/addons", response_model=AppointmentRead)
 def add_appointment_addon(business_id: int, appointment_id: int, data: AppointmentAddonCreate,

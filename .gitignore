@@ -83,3 +83,11 @@ docker-compose.override.yml
 /scripts/appointments.xlsx
 /scripts/crmAddOns.json
 /scripts/crmAppointment.json
+/scripts/missing_appointments.json
+/scripts/appointments_date_to_check.json
+
+# Database dumps
+*.sql
+
+# sheet name -> Package and Add-on ids of one database, for the past-bookings import
+/scripts/import_names.local.json
