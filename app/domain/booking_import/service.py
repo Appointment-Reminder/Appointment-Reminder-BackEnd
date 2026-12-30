@@ -17,7 +17,7 @@ from app.domain.booking_import.errors import ImportSetupError, RowRejected
 from app.domain.booking_import.models import ImportReport, Rejection, SheetRow
 from app.domain.business.models.business_member_model import MemberRole
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
-from app.domain.core.paris_time import wall_clock
+from app.domain.core.paris_time import paris_wall_clock
 from app.domain.package.models.package import Package
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
 from app.domain.package.port.package_repository_port import PackageRepositoryPort
@@ -59,7 +59,7 @@ def _date(value: Any, label: str) -> datetime:
     # the Jotform export writes 1900 or 1970 where it has no date
     if not isinstance(value, datetime) or value.year < 2000:
         raise RowRejected(f"invalid {label}: {value!r}")
-    return wall_clock(value)
+    return paris_wall_clock(value)
 
 
 def _text(value: Any) -> Optional[str]:
@@ -175,14 +175,14 @@ class BookingImportService:
         for index, row in enumerate(rows):
             if not isinstance(row.appointment_date, datetime):
                 continue
-            shoot = wall_clock(row.appointment_date)
+            shoot = paris_wall_clock(row.appointment_date)
             email, name = _email_key(row.client_email), _person_key(row.client_first_name, row.client_last_name)
             for appointment in appointments:
                 same_email = email and email == _email_key(appointment.client_email)
                 same_name = name and name == _person_key(appointment.client_first_name, appointment.client_last_name)
                 if not (same_email or same_name):
                     continue
-                booked = wall_clock(appointment.appointment_date)
+                booked = paris_wall_clock(appointment.appointment_date)
                 if abs((booked.date() - shoot.date()).days) <= _SAME_BOOKING_DAYS:
                     candidates.append((abs(booked - shoot), index, appointment.id, appointment))
 

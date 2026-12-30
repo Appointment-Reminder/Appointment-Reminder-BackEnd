@@ -79,6 +79,9 @@ def _assign(ctx): ctx.audit.append(f"{ctx.appointment_id} -> PENDING")
 @appointment_sm.transition(S.NEEDS_ASSIGNMENT, E.ASSIGN, S.PENDING)
 def _assign(ctx): ctx.audit.append(f"{ctx.appointment_id} -> PENDING")
 
+@appointment_sm.transition(S.PENDING, E.UNASSIGN, S.NEEDS_ASSIGNMENT)
+def _unassign(ctx): ctx.audit.append(f"{ctx.appointment_id} -> NEEDS_ASSIGNMENT")
+
 @appointment_sm.transition(S.PENDING, E.PHOTOSHOOT, S.PENDING_SELECTION)
 def _shoot(ctx): ctx.audit.append(f"{ctx.appointment_id} -> PENDING_SELECTION")
 

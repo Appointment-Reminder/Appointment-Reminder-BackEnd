@@ -3,13 +3,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Callable, Dict, Iterable, List, Optional
 
+from app.domain.core.paris_time import PARIS, paris_wall_clock
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentStatus
 from app.domain.business.errors.business_errors import UnauthorizedBusinessAction
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import BusinessMember, MemberRole
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
-from app.domain.core.paris_time import PARIS, wall_clock
 from app.domain.overview.errors.overview_errors import InvalidPeriod
 from app.domain.overview.models.overview import (
     BusinessFigures, BusinessOverview, Comparison, Headline, HeadlineChange, MemberRow, PackageLabel,
@@ -27,7 +27,7 @@ def _money(value: float) -> float:
 
 
 def _day(moment: datetime) -> date:
-    return wall_clock(moment).date()
+    return paris_wall_clock(moment).date()
 
 
 def _is_active(a: Appointment) -> bool:
@@ -48,7 +48,7 @@ def _addons_total(a: Appointment) -> float:
 
 
 def _balance_is_due(a: Appointment, now: datetime) -> bool:
-    return _is_active(a) and wall_clock(a.appointment_date) <= now
+    return _is_active(a) and paris_wall_clock(a.appointment_date) <= now
 
 
 def _percent_change(current: float, previous: float) -> Optional[float]:
@@ -180,7 +180,7 @@ class BusinessOverviewService:
         )
         members = self.business_member_repo.get_by_business_id(business_id)
         roles = {m.id: m.role for m in members}
-        now = wall_clock(self.clock())
+        now = paris_wall_clock(self.clock())
 
         rows = self._member_rows(appointments, members, roles, period_from, period_to, now)
         if not sees_business:

@@ -333,7 +333,7 @@ class TestUnpricedAppointment:
     def test_assigning_a_member_leaves_the_amounts_empty(self, service, appointment):
         appointment.member_id = None
 
-        service.assign_member(appointment, 7)
+        service.assign_member(appointment, 7, package_version=None)
 
         assert appointment.member_id == 7
         assert appointment.price_at_booking is None and appointment.commission_amount_at_booking is None

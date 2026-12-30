@@ -101,7 +101,7 @@ class TestAddonCommissionFollowsTheAssignedMember:
         member_service.update_single_appointment(100, 1, Mock(member_id=8, booked_on=None), Mock(id=9))
 
         addon_service.assign_member.assert_called_once()
-        found, member_id = addon_service.assign_member.call_args.args
+        found, member_id, _ = addon_service.assign_member.call_args.args
         assert (found.id, member_id) == (1, 8)
 
     def test_an_update_without_a_member_changes_nothing(self, member_service, addon_service):

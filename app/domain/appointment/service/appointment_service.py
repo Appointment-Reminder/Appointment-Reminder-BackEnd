@@ -1,6 +1,7 @@
 from datetime import date, datetime
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
+from app.domain.addon.models.effective import end_of_day
 from app.domain.addon.port.appointment_addon_repository_port import AppointmentAddonRepositoryPort
 from app.domain.addon.service.appointment_addon_hydration import attach_addons
 from app.domain.addon.service.appointment_addon_service import AppointmentAddonService
@@ -13,6 +14,7 @@ from app.domain.appointment.port.appointment_repository_port import AppointmentR
 from app.domain.appointment.service.appointment_corrector import AppointmentCorrector
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
+from app.domain.business.models.member_commission import MemberCommission, package_commission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
 from app.domain.core.paris_time import paris_today
 from app.domain.package.port.package_price_repository_port import PackagePriceRepositoryPort
@@ -69,6 +71,7 @@ class AppointmentService:
             status=AppointmentStatus.NEW, booked_on=booked_on, created_at=now, updated_at=now,
             **appointment.model_dump(exclude={"booked_on"}),
         )
+        entity.commission_percent_at_booking, entity.commission_amount_at_booking = self._booking_commission(entity)
         entity.handle(AppointmentEvent.CREATE)
         if entity.member_id is not None:
             entity.handle(AppointmentEvent.ASSIGN)
@@ -83,6 +86,20 @@ class AppointmentService:
         price = self.package_price_repo.get_package_price(package_price_id)
         if price is None or price.package_id != package_id:
             raise InvalidPackagePrice("This price is not one of the Package")
+
+    def _booking_commission(self, appointment: Appointment) -> Tuple[Optional[float], Optional[float]]:
+        """The (percent, amount) of the Package Commission; the client's values are never used."""
+        if None in (appointment.member_id, appointment.package_id, appointment.price_at_booking):
+            return None, None
+        version = self._version_at_booking(appointment.member_id, appointment)
+        return package_commission(version, appointment.price_at_booking)
+
+    def _version_at_booking(self, member_id: int, appointment: Appointment) -> Optional[MemberCommission]:
+        """The member's Package Commission version in effect on the booked-on date."""
+        if appointment.package_id is None:
+            return None
+        return self.business_member_repo.get_commission_at_date(
+            member_id, appointment.package_id, end_of_day(appointment.booked_on))
 
     def get_assigned_appointments(self, current_user: User) -> List[Appointment]:
         result = []
@@ -146,9 +163,13 @@ class AppointmentService:
             if found.status == AppointmentStatus.NEEDS_ASSIGNMENT:
                 found.handle(AppointmentEvent.ASSIGN)
                 self.appointment_repo.update_status(found)
+            # the Commission follows the dates as they are after this update
             if appointment.appointment_date is not None:
-                found.appointment_date = appointment.appointment_date  # the Commission is that of the new day
-            self.appointment_addon_service.assign_member(found, target.id)
+                found.appointment_date = appointment.appointment_date
+            if appointment.booked_on is not None:
+                found.booked_on = appointment.booked_on
+            self.appointment_addon_service.assign_member(
+                found, target.id, self._version_at_booking(target.id, found))
 
         updated = self.appointment_repo.update(appointment=appointment, appointment_id=appointment_id)
         return self._with_addons([updated])[0]

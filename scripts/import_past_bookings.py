@@ -34,7 +34,7 @@ from app.Dependency.booking_import import booking_import_service
 from app.domain.booking_import.errors import ImportSetupError
 from app.domain.booking_import.models import SheetRow
 from app.domain.core.config import config
-from app.domain.core.paris_time import PARIS, wall_clock
+from app.domain.core.paris_time import PARIS, paris_wall_clock
 
 # the sheet repeats firstName and lastName: the photographer's come first, then the client's
 COLUMNS = (
@@ -112,7 +112,7 @@ def main() -> int:
     engine = create_engine(config.db_url, connect_args={"options": "-c TimeZone=Europe/Paris"})
     print(f"{len(rows)} rows read; database {config.DB_NAME} on {config.DB_HOST}")
     with Session(engine) as db:
-        service = booking_import_service(db, clock=lambda: wall_clock(datetime.now(PARIS)))
+        service = booking_import_service(db, clock=lambda: paris_wall_clock(datetime.now(PARIS)))
         try:
             report = service.import_rows(args.business_id, dict(args.photographer), rows, commit=args.commit,
                                          unassigned=args.unassigned, **read_names(args.names))

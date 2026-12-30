@@ -11,7 +11,7 @@ from app.domain.addon.models.appointment_addon import (
     AppointmentAddon, snapshot_appointment_addon, with_commission, with_quantity,
 )
 from app.domain.addon.service.appointment_addon_hydration import attach_addons
-from app.domain.addon.service.appointment_totals import fold_in_addon, fold_out_addon, swap_addon_commission
+from app.domain.addon.service.appointment_totals import fold_in_addon, fold_out_addon
 from app.domain.addon.port.addon_commission_repository_port import AddonCommissionRepositoryPort
 from app.domain.addon.port.addon_price_repository_port import AddonPriceRepositoryPort
 from app.domain.addon.port.addon_repository_port import AddonRepositoryPort
@@ -21,6 +21,7 @@ from app.domain.appointment.models.appointment_state_machine import AppointmentS
 from app.domain.appointment.port.appointment_repository_port import AppointmentRepositoryPort
 from app.domain.business.guard.business_guard import BusinessGuard
 from app.domain.business.models.business_member_model import MemberRole
+from app.domain.business.models.member_commission import MemberCommission, package_commission
 from app.domain.package.port.package_repository_port import PackageRepositoryPort
 from app.domain.user.models.user import User
 
@@ -139,26 +140,42 @@ class AppointmentAddonService:
         self.appointment_addon_repo.update_unresolved_addon(unresolved)
         return self._save(appointment)
 
-    def assign_member(self, appointment: Appointment, member_id: int) -> Appointment:
-        """Make the member the commission recipient: each Appointment Add-on takes their Commission of the
-        session day."""
+    def assign_member(self, appointment: Appointment, member_id: int,
+                      package_version: Optional[MemberCommission]) -> Appointment:
+        """Make the member the commission recipient.
+
+        The Package earns `package_version` (the member's one in effect on the booked-on date), each
+        Appointment Add-on the member's Commission of the session day.
+        """
         if appointment.member_id == member_id:
             return appointment
         appointment.member_id = member_id
-        for line in self.appointment_addon_repo.list_for_appointment(appointment.id):
+        lines = self.appointment_addon_repo.list_for_appointment(appointment.id)
+
+        percent, total = None, None
+        if appointment.package_id is not None and appointment.price_at_booking is not None:
+            # the appointment price includes the Add-ons (ADR 0001)
+            package_price = appointment.price_at_booking - sum(line.price_total for line in lines)
+            percent, total = package_commission(package_version, package_price)
+
+        for line in lines:
             commission = commission_for_session(
                 self.commission_repo.get_history(member_id, line.addon_id), member_id, line.addon_id,
                 appointment.appointment_date)
-            self._recommission(appointment, line, commission)
+            updated = self._recommission(line, commission)
+            total = round((total or 0) + updated.commission_total, 2)
+
+        appointment.commission_percent_at_booking = percent
+        appointment.commission_amount_at_booking = total
         return self._save(appointment)
 
     def unassign_member(self, appointment: Appointment) -> Appointment:
-        """Nobody earns the Add-ons any more: their commission goes back to unset."""
+        """Nobody earns the appointment any more: the whole commission goes back to unset."""
         appointment.member_id = None
         for line in self.appointment_addon_repo.list_for_appointment(appointment.id):
-            self._recommission(appointment, line, None)
-        if (appointment.commission_amount_at_booking or 0) <= 0:
-            appointment.commission_amount_at_booking = None
+            self._recommission(line, None)
+        appointment.commission_percent_at_booking = None
+        appointment.commission_amount_at_booking = None
         return self._save(appointment)
 
     # helpers
@@ -181,10 +198,10 @@ class AppointmentAddonService:
         line.appointment_id = appointment.id
         return line
 
-    def _recommission(self, appointment: Appointment, line: AppointmentAddon, commission) -> None:
+    def _recommission(self, line: AppointmentAddon, commission) -> AppointmentAddon:
         updated = with_commission(line, commission)
         self.appointment_addon_repo.update(updated)
-        swap_addon_commission(appointment, line, updated)
+        return updated
 
     def _load_editable(self, business_id: int, appointment_id: int, current_user: User) -> Appointment:
         member = self.business_guard.ensure_is_a_member(business_id, current_user.id)

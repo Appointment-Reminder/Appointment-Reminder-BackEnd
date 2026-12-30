@@ -126,3 +126,30 @@ class TestThePackagePrice:
             create(package_id=package_id, package_price_id=price_id)
 
         assert listed() == []
+
+
+class TestThePackageCommission:
+    """Manual bookings and reassignments read the Commission version of the booked-on date."""
+
+    @pytest.fixture
+    def gold(self, world):
+        package = world.package("Gold", price=200)
+        world.commission(world.photographer, package, 20, since=datetime(2026, 1, 1))
+        world.commission(world.photographer, package, 90, since=datetime(2026, 5, 1))
+        return package
+
+    def _price_of(self, db_session, package):
+        return appointment_service(db_session).package_price_repo.get_price_history(package.id)[0].id
+
+    def test_a_backdated_booking(self, create, db_session, gold):
+        created = create(package_id=gold.id, package_price_id=self._price_of(db_session, gold),
+                         booked_on=date(2026, 3, 1))
+
+        assert created.commission_amount_at_booking == 20
+
+    def test_a_reassignment_that_also_corrects_the_date(self, update, world, gold):
+        saved = world.booking(gold, member_id=None, status="needs_assignment", booked_on=date(2026, 6, 1))
+
+        result = update(saved, world.owner, member_id=world.photographer.id, booked_on=date(2026, 3, 1))
+
+        assert result.commission_amount_at_booking == 20

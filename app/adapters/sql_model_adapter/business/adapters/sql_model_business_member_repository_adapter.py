@@ -1,7 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
 
-from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 from sqlmodel import select, Session
 
@@ -117,15 +116,6 @@ class SQLModelBusinessMemberRepositoryAdapter(BusinessMemberRepositoryPort):
         result =  self.db.get(MemberCommissionSQL, commission_id)
         return member_commission_to_domain(result) if result else None
 
-    def get_commission(self, member_id: int) -> MemberCommissionEntity:
-        result = self.db.exec(
-            select(MemberCommissionSQL)
-            .where(MemberCommissionSQL.business_member_id == member_id)
-            .order_by(MemberCommissionSQL.effective_from.desc())
-            .limit(1)
-        ).first()
-        return member_commission_to_domain(result) if result else None
-
     def get_commission_at_date(self, member_id: int, package_id: int, at_date: datetime) -> Optional[MemberCommissionEntity]:
         result = self.db.exec(
             select(MemberCommissionSQL)
@@ -137,50 +127,24 @@ class SQLModelBusinessMemberRepositoryAdapter(BusinessMemberRepositoryPort):
         ).first()
         return member_commission_to_domain(result) if result else None
 
-    def get_current_commission(self, member_id: int, package_id: int) -> Optional[MemberCommissionEntity]:
+    def get_business_commissions(self, business_id: int) -> List[MemberCommissionEntity]:
         result = self.db.exec(
             select(MemberCommissionSQL)
-            .where(MemberCommissionSQL.business_member_id == member_id)
-            .where(MemberCommissionSQL.package_id == package_id)
-            .order_by(MemberCommissionSQL.effective_from.desc())
-            .limit(1)
-        ).first()
-
-        return member_commission_to_domain(result) if result else None
-
-    def get_current_business_commission(self, business_id: int) -> List[MemberCommissionEntity]:
-        latest_subq = (
-            select(
-                MemberCommissionSQL.business_member_id,
-                MemberCommissionSQL.package_id,
-                func.max(MemberCommissionSQL.effective_from).label("max_effective_from")
-            )
             .join(BusinessMemberSQL, MemberCommissionSQL.business_member_id == BusinessMemberSQL.id)
             .where(BusinessMemberSQL.business_id == business_id)
             .where(BusinessMemberSQL.is_active == True)
-            .group_by(MemberCommissionSQL.business_member_id, MemberCommissionSQL.package_id)
-            .subquery()
-        )
-
-        result = self.db.exec(
-            select(MemberCommissionSQL)
-            .join(
-                latest_subq,
-                (MemberCommissionSQL.business_member_id == latest_subq.c.business_member_id)
-                & (MemberCommissionSQL.package_id == latest_subq.c.package_id)
-                & (MemberCommissionSQL.effective_from == latest_subq.c.max_effective_from)
-            )
+            .order_by(MemberCommissionSQL.effective_from.desc(), MemberCommissionSQL.id.desc())
         ).all()
-        return [member_commission_to_domain(item) for item in result] if result else []
+        return [member_commission_to_domain(item) for item in result]
 
-    def get_commission_history(self, member_id: int, package_id: int) -> Optional[MemberCommissionEntity]:
+    def get_commission_history(self, member_id: int, package_id: int) -> List[MemberCommissionEntity]:
         result = self.db.exec(
             select(MemberCommissionSQL)
             .where(MemberCommissionSQL.business_member_id == member_id)
             .where(MemberCommissionSQL.package_id == package_id)
             .order_by(MemberCommissionSQL.effective_from.desc())
         ).all()
-        return [member_commission_to_domain(item) for item in result] if result else None
+        return [member_commission_to_domain(item) for item in result]
 
     def update_commission(self, commission: MemberCommissionEntity) -> MemberCommissionEntity:
         existing = self.db.get(MemberCommissionSQL, commission.id)
@@ -190,7 +154,7 @@ class SQLModelBusinessMemberRepositoryAdapter(BusinessMemberRepositoryPort):
 
         self.db.commit()
         self.db.refresh(existing)
-        return business_member_to_domain(existing)
+        return member_commission_to_domain(existing)
 
     def delete_commission(self, commission_id: int) -> bool:
         commission = self.db.get(MemberCommissionSQL, commission_id)
