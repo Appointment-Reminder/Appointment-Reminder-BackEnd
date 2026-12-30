@@ -49,7 +49,7 @@ def resolve_booking_context(
     price_repo: PackagePriceRepositoryPort,
     addon_labels: Union[None, str, Iterable[str]] = None,
     addon_resolver: Optional[AddonBookingResolver] = None,
-    now: Optional[datetime] = None,
+    appointment_date: Optional[datetime] = None,
 ) -> ResolvedBookingContext:
     """Resolve the Package, member, price and commission, then the submitted Add-ons.
 
@@ -66,7 +66,7 @@ def resolve_booking_context(
 
     resolution = addon_resolver.resolve(
         business_id=business_id, category_id=booking.category_id, member_id=booking.member_id,
-        labels=addon_labels, at=now,
+        labels=addon_labels, appointment_date=appointment_date,
     )
     booking.addons = resolution.lines
     booking.unresolved_addon_labels = resolution.unresolved_labels

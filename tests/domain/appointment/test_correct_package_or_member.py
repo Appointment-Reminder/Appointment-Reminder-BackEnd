@@ -67,8 +67,8 @@ def test_a_new_member_recalculates_the_commissions_but_not_the_prices(correct, w
     corrected = correct(booked, member_id=second.id)
 
     assert corrected.member_id == second.id
-    assert _amounts(corrected) == (240, 50, 190, 35, None)
-    assert [(l.unit_commission_amount, l.commission_total) for l in corrected.addons] == [(5, 5)]
+    assert _amounts(corrected) == (240, 50, 190, 55, None)
+    assert [(l.unit_commission_amount, l.commission_total) for l in corrected.addons] == [(25, 25)]
 
 
 def test_a_member_rated_only_later_takes_the_earliest_rate(correct, world, booked, second, platinum):

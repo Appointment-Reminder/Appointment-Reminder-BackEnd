@@ -65,14 +65,10 @@ class TestAddAddon:
             service.add_addon(100, 1, addon_id=1, quantity=1, current_user=user)
         assert appointment.price_at_booking == 550.0
 
-    def test_an_addon_with_no_price_in_effect_is_rejected(self, service, catalogue, appointment, user):
+    def test_an_addon_with_no_price_is_rejected(self, service, catalogue, appointment, user):
         catalogue.add(1, price=None)
         with pytest.raises(NoAddonPriceInEffect):
             service.add_addon(100, 1, addon_id=1, quantity=1, current_user=user)
-
-        catalogue.add(2, price=50, price_days=+5)
-        with pytest.raises(NoAddonPriceInEffect):
-            service.add_addon(100, 1, addon_id=2, quantity=1, current_user=user)
         assert appointment.price_at_booking == 500.0
 
     def test_an_inactive_addon_is_rejected(self, service, catalogue, user):

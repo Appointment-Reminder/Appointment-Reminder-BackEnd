@@ -29,3 +29,8 @@ def in_effect_or_earliest(versions: Iterable[V], at: datetime) -> Optional[V]:
 def in_effect_on(versions: Iterable[V], day: date) -> Optional[V]:
     """The version in effect on `day`, one taking effect during it included, else the earliest; None without any."""
     return in_effect_or_earliest(versions, datetime.combine(day, time.max))
+
+
+def session_day(appointment_date: datetime) -> date:
+    """The day of the session in Paris, whose rates an Add-on takes."""
+    return wall_clock(appointment_date).date()

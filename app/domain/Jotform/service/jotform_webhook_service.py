@@ -27,6 +27,14 @@ def _whole_number(answer) -> Optional[int]:
         return None
 
 
+def _moment(answer) -> Optional[datetime]:
+    """The answer as a date and time, None when it is missing or not one."""
+    try:
+        return datetime.fromisoformat(str(answer).strip())
+    except ValueError:
+        return None
+
+
 class JotformWebhookService:
     def __init__(
         self,
@@ -68,6 +76,7 @@ class JotformWebhookService:
             price_repo=self.price_repo,
             addon_labels=resolved.get("add_ons"),
             addon_resolver=self.addon_resolver,
+            appointment_date=_moment(resolved.get("appointment_date")),
         )
 
         appointment = Appointment(

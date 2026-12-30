@@ -146,6 +146,8 @@ class AppointmentService:
             if found.status == AppointmentStatus.NEEDS_ASSIGNMENT:
                 found.handle(AppointmentEvent.ASSIGN)
                 self.appointment_repo.update_status(found)
+            if appointment.appointment_date is not None:
+                found.appointment_date = appointment.appointment_date  # the Commission is that of the new day
             self.appointment_addon_service.assign_member(found, target.id)
 
         updated = self.appointment_repo.update(appointment=appointment, appointment_id=appointment_id)

@@ -89,7 +89,7 @@ def book_addons(db: Session, resolver: AddonBookingResolver, appointment: Appoin
     quantities = {normalize_alias(label): quantity for label, quantity in entries}
     resolution = resolver.resolve(
         BUSINESS_ID, category_id, appointment.member_id, [label for label, _ in entries],
-        at=appointment.appointment_date,
+        appointment_date=appointment.appointment_date,
     )
     for line in resolution.lines:
         addon = db.get(AddonSQL, line.addon_id)

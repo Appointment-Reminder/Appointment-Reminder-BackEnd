@@ -6,7 +6,7 @@ import pytest
 from app.domain.appointment.errors.appointment_error import AppointmentError
 from app.domain.appointment.models.appointment_correction import AddonLineCorrection as Line
 
-BEFORE, AFTER = datetime(2026, 1, 1), datetime(2026, 5, 1)  # `booked` was made on 2026-03-01
+BEFORE, AFTER = datetime(2026, 1, 1), datetime(2026, 5, 1)  # `booked` was made on 2026-03-01 for a session on 2026-06-01
 
 
 @pytest.fixture
@@ -34,14 +34,14 @@ def _amounts(a):
 
 
 @pytest.mark.parametrize("status", ["completed", "canceled", "refunded"])
-def test_lines_are_added_at_the_booking_date_on_closed_appointments(correct, world, booked, album, drone, status):
+def test_lines_are_added_at_the_session_day_rates_on_closed_appointments(correct, world, booked, album, drone, status):
     booked.status = status
     world.save(booked)
 
     corrected = correct(booked, addons=[Line(album.id), Line(drone.id)])
 
-    assert _lines(corrected) == [(album.id, 2, 40, 80, 30), (drone.id, 1, 50, 50, 5)]
-    assert _amounts(corrected) == (330, 50, 280, 115)
+    assert _lines(corrected) == [(album.id, 2, 40, 80, 30), (drone.id, 1, 70, 70, 7)]
+    assert _amounts(corrected) == (350, 50, 300, 117)
     assert corrected.appointment_duration == 80
     assert corrected.status == status
 
@@ -68,8 +68,8 @@ def test_a_lines_unit_price_and_commission_can_be_typed(correct, booked, album):
     assert _amounts(corrected) == (250, 50, 200, 88)
 
 
-def test_adding_an_addon_without_a_price_version_before_the_booking_takes_the_earliest(correct, world, booked):
-    later = world.addon("Later", price=33, since=AFTER)
+def test_adding_an_addon_priced_only_after_the_session_takes_the_earliest(correct, world, booked):
+    later = world.addon("Later", price=33, since=datetime(2026, 7, 1))
 
     corrected = correct(booked, addons=[Line(later.id)])
 
@@ -82,8 +82,8 @@ def test_a_new_member_also_recalculates_the_new_lines(correct, world, booked, al
 
     corrected = correct(booked, member_id=second.id, addons=[Line(album.id), Line(drone.id)])
 
-    assert [l.commission_total for l in corrected.addons] == [0, 15]
-    assert corrected.commission_amount_at_booking == 15
+    assert [l.commission_total for l in corrected.addons] == [0, 21]
+    assert corrected.commission_amount_at_booking == 21
 
 
 def test_typed_totals_override_the_lines(correct, booked, album):
@@ -97,7 +97,7 @@ def test_an_unresolved_booking_can_be_priced_and_given_addons_at_once(correct, w
 
     corrected = correct(unresolved, package_id=gold.id, addons=[Line(drone.id)])
 
-    assert _amounts(corrected) == (250, 50, 200, 85)
+    assert _amounts(corrected) == (270, 50, 220, 87)
     assert corrected.status == "pending"
 
 

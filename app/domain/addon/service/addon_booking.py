@@ -3,8 +3,8 @@ from datetime import datetime
 from typing import Iterable, List, Optional, Union
 
 from app.domain.addon.models.addon_alias import normalize_alias
-from app.domain.addon.models.addon_commission import commission_in_effect
-from app.domain.addon.models.addon_price import price_in_effect
+from app.domain.addon.models.addon_commission import commission_for_session
+from app.domain.addon.models.addon_price import price_for_session
 from app.domain.addon.models.appointment_addon import AppointmentAddon, snapshot_appointment_addon
 from app.domain.addon.port.addon_commission_repository_port import AddonCommissionRepositoryPort
 from app.domain.addon.port.addon_price_repository_port import AddonPriceRepositoryPort
@@ -56,9 +56,9 @@ class AddonBookingResolver:
         category_id: Optional[int],
         member_id: Optional[int],
         labels: Union[None, str, Iterable[str]],
-        at: Optional[datetime] = None,
+        appointment_date: Optional[datetime],
     ) -> AddonResolution:
-        at = at or datetime.now()
+        """Price the labels for the session on `appointment_date`; without one, none can be priced."""
         resolution = AddonResolution()
         booked_addon_ids = set()
 
@@ -74,7 +74,8 @@ class AddonBookingResolver:
                 resolution.unresolved_labels.append(label)
                 continue
 
-            price = price_in_effect(self.price_repo.get_history(addon.id), at)
+            price = None if appointment_date is None else price_for_session(
+                self.price_repo.get_history(addon.id), appointment_date)
             if price is None:
                 resolution.unresolved_labels.append(label)
                 continue
@@ -85,8 +86,8 @@ class AddonBookingResolver:
 
             commission = None
             if member_id is not None:
-                commission = commission_in_effect(
-                    self.commission_repo.get_history(member_id, addon.id), member_id, addon.id, at)
+                commission = commission_for_session(
+                    self.commission_repo.get_history(member_id, addon.id), member_id, addon.id, appointment_date)
             resolution.lines.append(snapshot_appointment_addon(addon, price, commission))
 
         return resolution

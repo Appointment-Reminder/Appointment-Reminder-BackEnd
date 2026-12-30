@@ -96,7 +96,7 @@ def book(package_guard, jotform_guard, member_repo, price_repo, catalogue):
             business_id=100, form_id=10, package_alias_raw="Gold Package",
             package_guard=package_guard, jotform_guard=jotform_guard,
             member_repo=member_repo, price_repo=price_repo,
-            addon_labels=labels, addon_resolver=resolver or catalogue.resolver(), now=NOW,
+            addon_labels=labels, addon_resolver=resolver or catalogue.resolver(), appointment_date=NOW,
         )
     return _book
 
@@ -183,10 +183,10 @@ class TestMatchedAddons:
         assert len(result.addons) == 1
         assert result.price_at_booking == 550.0
 
-    def test_addon_with_a_price_in_effect_later_than_now_is_not_booked_here(self, book, catalogue):
+    def test_an_addon_priced_only_after_the_session_takes_that_earliest_price(self, book, catalogue):
         catalogue.add(1, "A", price=50, price_days=+3)
 
-        assert book(["A"]).addons == []
+        assert [line.price_total for line in book(["A"]).addons] == [50]
 
     def test_non_breaking_spaces_in_the_label_still_match(self, book, catalogue):
         catalogue.add(1, "10 extra photos", price=50)
@@ -255,14 +255,6 @@ class TestUnresolvedAddons:
         catalogue.add(1, "Unpriced", price=None)
 
         assert book(["Unpriced"]).unresolved_addon_labels == ["Unpriced"]
-
-    def test_addon_with_only_a_future_price_is_unresolved(self, book, catalogue):
-        catalogue.add(1, "Soon", price=50, price_days=+3)
-
-        result = book(["Soon"])
-
-        assert result.unresolved_addon_labels == ["Soon"]
-        assert result.addons == []
 
     def test_addon_restricted_to_another_package_category_is_unresolved(self, book, catalogue):
         catalogue.add(1, "Wedding album", price=50, category_id=99)
