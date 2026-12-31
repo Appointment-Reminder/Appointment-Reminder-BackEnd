@@ -125,7 +125,7 @@ class TestMatchedAddons:
         assert result.price_at_booking == 580.0          # 500 + 50 + 30
         assert result.remaining_amount == 480.0          # 400 + 50 + 30
         assert result.deposit_amount == 100.0
-        assert result.commission_amount_at_booking == 59.0   # 50 package + 5 + 4
+        assert result.commission_amount_at_booking == 49.0   # 40 package (10% of 500 - 100) + 5 + 4
         assert result.fully_resolved is True
 
     def test_duration_is_added_only_for_addons_with_duration(self, book, catalogue):
@@ -199,7 +199,7 @@ class TestNoAddons:
         result = book([])
 
         assert result.addons == [] and result.unresolved_addon_labels == []
-        assert (result.price_at_booking, result.remaining_amount, result.commission_amount_at_booking) == (500.0, 400.0, 50.0)
+        assert (result.price_at_booking, result.remaining_amount, result.commission_amount_at_booking) == (500.0, 400.0, 40.0)
         assert result.appointment_duration == 60
 
     def test_none_labels_behave_as_no_labels(self, book):

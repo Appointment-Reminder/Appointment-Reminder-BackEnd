@@ -60,7 +60,7 @@ class TestResolveBookingContext:
         assert result.deposit_amount == 100.0
         assert result.remaining_amount == 400.0
         assert result.commission_percent_at_booking == 10.0
-        assert result.commission_amount_at_booking == 50.0  # 500 * 10%
+        assert result.commission_amount_at_booking == 40.0  # (500 - 100) * 10%
 
     def test_package_unresolved(self, package_guard, jotform_guard, member_repo, price_repo):
         package_guard.resolve_package_by_submission_alias.return_value = None
@@ -138,7 +138,7 @@ class TestResolveBookingContext:
             member_repo=member_repo, price_repo=price_repo,
         )
 
-        assert result.commission_amount_at_booking == 150.0  # 1000 * 15%
+        assert result.commission_amount_at_booking == 135.0  # (1000 - 100) * 15%
         assert result.commission_percent_at_booking == 15.0
 
     def test_commission_flat_amount_used_directly(self, package_guard, jotform_guard, member_repo, price_repo):

@@ -119,5 +119,6 @@ def _resolve_package_context(
         return booking
     booking.fully_resolved = True
     booking.commission_percent_at_booking, booking.commission_amount_at_booking = package_commission(
-        member_repo.get_commission_at_date(booking.member_id, package.id, at), current_price.total_price)
+        member_repo.get_commission_at_date(booking.member_id, package.id, at), current_price.total_price,
+        booking.deposit_amount)
     return booking

@@ -20,6 +20,7 @@ from app.domain.appointment.errors.appointment_error import InvalidCorrection
 from app.domain.appointment.models.appointment_correction import AddonLineCorrection, AppointmentCorrection
 from app.domain.appointment.models.appointment_model import Appointment
 from app.domain.appointment.models.appointment_state_machine import AppointmentEvent, AppointmentStatus
+from app.domain.business.models.member_commission import package_commission
 from app.domain.business.port.business_member_repository_port import BusinessMemberRepositoryPort
 from app.domain.package.models.package import Package
 from app.domain.package.models.package_price import PackagePrice
@@ -102,7 +103,7 @@ class AppointmentCorrector:
         was_priced = price is not None
         package_price = None if price is None else price - _price_of(lines)
         commission = appointment.commission_amount_at_booking
-        package_commission = None if commission is None else commission - _commission_of(lines)
+        package_part = None if commission is None else commission - _commission_of(lines)
         deposit = appointment.deposit_amount
         old_lines_duration = sum(line.duration_total for line in lines)
 
@@ -154,12 +155,12 @@ class AppointmentCorrector:
         else:
             if package_changed or member_changed or (not was_priced and total is not None):
                 part = None if total is None else total - _price_of(lines)
-                package_commission, appointment.commission_percent_at_booking = self._package_commission(
-                    appointment, part, booked_on)
-            unset = package_commission is None and all(line.commission_total is None for line in lines)
+                package_part, appointment.commission_percent_at_booking = self._package_commission(
+                    appointment, part, deposit, booked_on)
+            unset = package_part is None and all(line.commission_total is None for line in lines)
             # a Commission typed below the lines' own must not turn negative once they go
             appointment.commission_amount_at_booking = (
-                None if unset else max(0.0, _money((package_commission or 0) + _commission_of(lines))))
+                None if unset else max(0.0, _money((package_part or 0) + _commission_of(lines))))
 
         self._complete(appointment)
         return changes
@@ -247,7 +248,7 @@ class AppointmentCorrector:
         return with_commission(line, commission_for_session(history, member_id, line.addon_id, appointment_date))
 
     def _package_commission(self, appointment: Appointment, package_price: Optional[float],
-                            booked_on: date) -> tuple[Optional[float], Optional[float]]:
+                            deposit: Optional[float], booked_on: date) -> tuple[Optional[float], Optional[float]]:
         """(amount, percentage) the member earns on the Package's part of the price; unset without both."""
         if appointment.member_id is None or package_price is None:
             return None, None
@@ -255,11 +256,8 @@ class AppointmentCorrector:
         if appointment.package_id is not None:
             history = self.member_repo.get_commission_history(appointment.member_id, appointment.package_id)
             rate = in_effect_on(history or [], booked_on)
-        if rate is None:
-            return 0.0, None
-        if rate.commission_isPercentage:
-            return package_price * rate.commission_amount / 100, float(rate.commission_amount)
-        return float(rate.commission_amount), None
+        percent, amount = package_commission(rate, package_price, deposit)
+        return amount, percent
 
     @staticmethod
     def _complete(appointment: Appointment) -> None:
