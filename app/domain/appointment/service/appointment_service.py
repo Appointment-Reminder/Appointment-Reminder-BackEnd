@@ -92,7 +92,7 @@ class AppointmentService:
         if None in (appointment.member_id, appointment.package_id, appointment.price_at_booking):
             return None, None
         version = self._version_at_booking(appointment.member_id, appointment)
-        return package_commission(version, appointment.price_at_booking)
+        return package_commission(version, appointment.price_at_booking, appointment.deposit_amount)
 
     def _version_at_booking(self, member_id: int, appointment: Appointment) -> Optional[MemberCommission]:
         """The member's Package Commission version in effect on the booked-on date."""

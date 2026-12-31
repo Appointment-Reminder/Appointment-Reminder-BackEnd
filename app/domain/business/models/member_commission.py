@@ -18,11 +18,15 @@ def is_valid_commission(amount: float, is_percentage: bool) -> bool:
 
 
 def package_commission(
-    version: Optional[MemberCommission], package_price: float
+    version: Optional[MemberCommission], package_price: float, deposit: Optional[float]
 ) -> Tuple[Optional[float], float]:
-    """The (percent, amount) the version yields on a Package price. No version means a flat 0."""
+    """The (percent, amount) the version yields on a Package price. No version means a flat 0.
+
+    A percentage is taken on the price minus the deposit, which stays with the business owner.
+    """
     if version is None:
         return None, 0.0
     if version.commission_isPercentage:
-        return float(version.commission_amount), round(package_price * version.commission_amount / 100, 2)
+        balance = max(0.0, package_price - (deposit or 0.0))
+        return float(version.commission_amount), round(balance * version.commission_amount / 100, 2)
     return None, float(version.commission_amount)

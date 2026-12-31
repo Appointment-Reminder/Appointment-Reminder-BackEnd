@@ -156,7 +156,7 @@ class AppointmentAddonService:
         if appointment.package_id is not None and appointment.price_at_booking is not None:
             # the appointment price includes the Add-ons (ADR 0001)
             package_price = appointment.price_at_booking - sum(line.price_total for line in lines)
-            percent, total = package_commission(package_version, package_price)
+            percent, total = package_commission(package_version, package_price, appointment.deposit_amount)
 
         for line in lines:
             commission = commission_for_session(

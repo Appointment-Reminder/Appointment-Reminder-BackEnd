@@ -43,7 +43,7 @@ def test_a_new_package_takes_the_amounts_and_rate_of_the_booking_date(correct, p
     corrected = correct(booked, package_id=platinum.id)
 
     assert corrected.package_id == platinum.id
-    assert _amounts(corrected) == (440, 80, 360, 215, 50)
+    assert _amounts(corrected) == (440, 80, 360, 175, 50)
     assert corrected.package_price_id is not None and corrected.package_price_id != old_price_id
     assert [(l.price_total, l.commission_total) for l in corrected.addons] == [(40, 15)]
     assert corrected.appointment_duration == 120
@@ -96,7 +96,7 @@ def test_typed_amounts_override_the_calculation(correct, platinum, album, booked
 def test_a_percentage_applies_to_the_package_part_of_a_typed_total(correct, platinum, album, booked):
     corrected = correct(booked, package_id=platinum.id, total_price=340)
 
-    assert corrected.commission_amount_at_booking == 150 + 15
+    assert corrected.commission_amount_at_booking == 110 + 15
 
 
 @pytest.mark.parametrize("field", ["package_id", "member_id"])
@@ -118,7 +118,7 @@ def test_completing_an_unresolved_booking_moves_it_to_pending(correct, world, pl
     corrected = correct(unresolved, package_id=platinum.id, member_id=world.photographer.id)
 
     assert corrected.status == "pending"
-    assert _amounts(corrected) == (400, 80, 320, 200, 50)
+    assert _amounts(corrected) == (400, 80, 320, 160, 50)
 
 
 def test_a_booking_still_missing_something_stays_needs_assignment(correct, world, platinum):

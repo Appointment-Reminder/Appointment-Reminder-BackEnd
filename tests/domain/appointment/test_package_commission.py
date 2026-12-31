@@ -95,8 +95,8 @@ def _book(service, **overrides):
 
 
 class TestManualBooking:
-    def test_a_percentage_applies_to_the_price_and_client_values_are_ignored(self, service, member_repo):
-        assert _book(service) == (20.0, 100.0)
+    def test_a_percentage_applies_to_the_balance_and_client_values_are_ignored(self, service, member_repo):
+        assert _book(service) == (20.0, 80.0)
         member_id, package_id, at = member_repo.get_commission_at_date.call_args.args
         assert (member_id, package_id) == (8, 1)
         assert at == end_of_day(paris_today())
@@ -133,7 +133,7 @@ class TestReassignment:
             self, service, appointment_repo, member_repo):
         appointment = _appointment()
 
-        assert _reassign(service, appointment_repo, appointment) == (20.0, 100.0)
+        assert _reassign(service, appointment_repo, appointment) == (20.0, 80.0)
         member_repo.get_commission_at_date.assert_called_once_with(8, 1, end_of_day(BOOKED.date()))
         appointment_repo.update_totals.assert_called_once_with(appointment)
 
@@ -143,7 +143,7 @@ class TestReassignment:
         appointment = _appointment(price_at_booking=600.0, commission_amount_at_booking=65.0)
 
         # the member has no Add-on commission: the line drops to 0, the Package earns 20% of 500
-        assert _reassign(service, appointment_repo, appointment) == (20.0, 100.0)
+        assert _reassign(service, appointment_repo, appointment) == (20.0, 80.0)
         assert lines.update.call_args.args[0].commission_total == 0
 
     def test_no_price_means_no_package_commission(self, service, appointment_repo):
